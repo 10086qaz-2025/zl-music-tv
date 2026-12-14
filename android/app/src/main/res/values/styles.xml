@@ -1,0 +1,13 @@
+<resources>
+
+    <!-- Base application theme (Light / pre-API31).
+         TV/车机包默认深色界面：启动窗口底色也改成深色，避免冷启动时先闪一大块白屏再进深色 UI。 -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:windowBackground">@color/splash_bg_dark</item>
+    </style>
+
+    <color name="splash_bg_light">#F5F7FC</color>
+    <color name="splash_bg_dark">#070911</color>
+
+</resources>
