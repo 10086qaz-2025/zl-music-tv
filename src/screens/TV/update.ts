@@ -8,13 +8,13 @@ import { buildDownloadCandidates, validateDownloadedApk } from './updateUrlChain
 
 const TV_UPDATE_MANIFEST_URLS = [
   // 国内可达优先：公共 gh 镜像前缀 → 直连 → jsDelivr 兜底（v1.9.23）
-  'https://ghfast.top/https://raw.githubusercontent.com/kaosZL/ZL_Musicos/master/publish/tv-version.json',
-  'https://gh-proxy.com/https://raw.githubusercontent.com/kaosZL/ZL_Musicos/master/publish/tv-version.json',
-  'https://raw.githubusercontent.com/kaosZL/ZL_Musicos/master/publish/tv-version.json',
-  'https://cdn.jsdelivr.net/gh/kaosZL/ZL_Musicos@master/publish/tv-version.json',
+  'https://ghfast.top/https://raw.githubusercontent.com/10086qaz-2025/zl-music-tv/main/publish/tv-version.json',
+  'https://gh-proxy.com/https://raw.githubusercontent.com/10086qaz-2025/zl-music-tv/main/publish/tv-version.json',
+  'https://raw.githubusercontent.com/10086qaz-2025/zl-music-tv/main/publish/tv-version.json',
+  'https://cdn.jsdelivr.net/gh/10086qaz-2025/zl-music-tv@main/publish/tv-version.json',
 ]
-const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/kaosZL/ZL_Musicos/releases/latest'
-const GITHUB_RELEASE_URL_PREFIX = 'https://github.com/kaosZL/ZL_Musicos/releases/tag/'
+const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/10086qaz-2025/zl-music-tv/releases/latest'
+const GITHUB_RELEASE_URL_PREFIX = 'https://github.com/10086qaz-2025/zl-music-tv/releases/tag/'
 const APK_ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal'] as const
 export const TV_CURRENT_VERSION = currentVersion
 

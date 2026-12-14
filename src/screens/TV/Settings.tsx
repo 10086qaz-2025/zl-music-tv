@@ -831,7 +831,7 @@ function TVSettings({
       qrCode: {
         url: GITHUB_PROJECT_URL,
         title: '扫码访问 GitHub 项目',
-        caption: 'kaosZL / ZL_Musicos',
+        caption: '10086qaz-2025 / zl-music-tv',
       },
       buttons: [{ label: tvText.knowIt, tone: 'primary', autoFocus: true }],
     })

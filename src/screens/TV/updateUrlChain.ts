@@ -40,8 +40,8 @@ export const validateDownloadedApk = (
 }
 
 export const UPDATE_SUMMARY_FALLBACK = '优化播放与交互体验，修复已知问题'
-export const GITHUB_PROJECT_URL = 'https://github.com/kaosZL/ZL_Musicos'
-export const GITHUB_RELEASES_URL = 'https://github.com/kaosZL/ZL_Musicos/releases'
+export const GITHUB_PROJECT_URL = 'https://github.com/10086qaz-2025/zl-music-tv'
+export const GITHUB_RELEASES_URL = 'https://github.com/10086qaz-2025/zl-music-tv/releases'
 
 const STOP_SECTION_RE = /^(?:安装包|下载说明|选包|安装说明|详细说明|校验|checksums?|sha256|assets?)/i
 const NOISE_HEADING_RE = /^(?:(?:zl[-\s]?music(?:os)?(?:\s*tv)?)\s*v?\d+(?:\.\d+){1,3}|主要更新|更新内容|更新日志|本次更新|版本说明|changelog|what'?s\s+new|release\s+notes)$/i
