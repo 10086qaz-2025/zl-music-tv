@@ -1,5 +1,6 @@
 package cn.toside.music.mobile;
 
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
@@ -38,6 +39,8 @@ public class MainActivity extends NavigationActivity {
   // 主动退出应用时置 true：待 MainActivity 完整走完 onPause -> onStop -> onDestroy 交回系统桌面后再结束空进程，
   // 杜绝 Sony Bravia / Android TV 将前台硬杀误判为崩溃并自动重启应用（Issue #29）
   private static volatile boolean pendingProcessExit = false;
+  /** 上次系统深浅色模式（UI_MODE_NIGHT_MASK），用于 onConfigurationChanged 时识别深浅色切换 */
+  private int lastNightMode = -1;
 
   public static void setImePassthrough(boolean enabled) {
     imePassthrough = enabled;
@@ -192,6 +195,21 @@ public class MainActivity extends NavigationActivity {
     imePassthrough = false;
     swallowedDownTime = -1;
     swallowedKeyCode = KeyEvent.KEYCODE_UNKNOWN;
+  }
+
+  @Override
+  public void onConfigurationChanged(Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    // 深浅色跟随系统：系统深浅色切换时（configChanges 含 uiMode，Activity 不重建）主动推给 JS，
+    // 绕开 RN Appearance 在 react-native-navigation + 部分机型下 change 事件偶发不触发的坑
+    if (newConfig != null) {
+      int nightMode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+      if (lastNightMode != -1 && lastNightMode != nightMode) {
+        UtilsEvent.sendSystemColorSchemeChanged(
+          nightMode == Configuration.UI_MODE_NIGHT_YES ? "dark" : "light");
+      }
+      lastNightMode = nightMode;
+    }
   }
 
   @Override

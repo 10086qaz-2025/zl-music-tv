@@ -1,5 +1,5 @@
-import { useColorScheme } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
+import { useSystemColorScheme } from './systemColorScheme'
 import {
   getTVPalette,
   normalizeTVThemeMode,
@@ -31,7 +31,7 @@ export const useTVThemeMode = (): TVThemeMode => {
 /** 读取全局 TV 外观偏好并结合系统深浅色，返回当前生效的完整色板 */
 export const useTVTheme = (): TVPalette => {
   const mode = useTVThemeMode()
-  const systemScheme = useColorScheme()
+  const systemScheme = useSystemColorScheme()
   const effective = resolveEffectiveTVTheme(mode, systemScheme)
   return getTVPalette(effective === 'light')
 }

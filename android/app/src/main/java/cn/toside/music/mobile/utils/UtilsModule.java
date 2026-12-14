@@ -152,6 +152,17 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void getSystemColorScheme(Promise promise) {
+    try {
+      int nightMode = reactContext.getResources().getConfiguration().uiMode
+        & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+      promise.resolve(nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES ? "dark" : "light");
+    } catch (Exception e) {
+      promise.resolve("dark");
+    }
+  }
+
+  @ReactMethod
   public void requestTVFocus(int reactTag) {
     UIManagerModule uiManager = reactContext.getNativeModule(UIManagerModule.class);
     if (uiManager == null) return;
@@ -691,30 +702,45 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   private String getLanIp() {
+    // 1. Wi-Fi 优先：车机连 Wi-Fi / 手机热点时最准确
     try {
       WifiManager wifiManager = (WifiManager) reactContext.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
       WifiInfo wifiInfo = wifiManager == null ? null : wifiManager.getConnectionInfo();
       int ip = wifiInfo == null ? 0 : wifiInfo.getIpAddress();
       if (ip != 0) {
-        return (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff);
+        String wifiIp = (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff);
+        if (!wifiIp.startsWith("0.")) return wifiIp;
       }
     } catch (Exception ignored) {
     }
+    // 2. 遍历网卡兜底：优先 wlan/eth/usb 的私有网段；
+    //    跳过 4G（rmnet/qti/ccmni）与虚拟网卡（dummy/tun/veth/lo），避免手机扫码拿到访问不到的运营商 IP
+    String fallback = null;
     try {
       java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
-      while (interfaces.hasMoreElements()) {
+      while (interfaces != null && interfaces.hasMoreElements()) {
         java.net.NetworkInterface networkInterface = interfaces.nextElement();
+        if (networkInterface == null || !networkInterface.isUp()) continue;
+        String name = networkInterface.getName() == null ? "" : networkInterface.getName().toLowerCase();
+        if (name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("qti")
+          || name.startsWith("ppp") || name.startsWith("dummy") || name.startsWith("tun")
+          || name.startsWith("veth") || name.startsWith("lo")) continue;
         java.util.Enumeration<java.net.InetAddress> addresses = networkInterface.getInetAddresses();
-        while (addresses.hasMoreElements()) {
+        while (addresses != null && addresses.hasMoreElements()) {
           java.net.InetAddress address = addresses.nextElement();
-          if (!address.isLoopbackAddress() && address instanceof java.net.Inet4Address) {
-            return address.getHostAddress();
-          }
+          if (address == null || address.isLoopbackAddress() || !(address instanceof java.net.Inet4Address)) continue;
+          String host = address.getHostAddress();
+          if (host == null || host.isEmpty()) continue;
+          boolean privateLan = host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.");
+          boolean preferredIface = name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("usb");
+          if (preferredIface && privateLan) return host;
+          if (preferredIface && fallback == null) fallback = host;
+          else if (privateLan && fallback == null) fallback = host;
         }
       }
     } catch (Exception ignored) {
     }
-    return "0.0.0.0";
+    return fallback == null ? "0.0.0.0" : fallback;
   }
 }
 

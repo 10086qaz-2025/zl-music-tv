@@ -13,6 +13,7 @@ public class UtilsEvent {
   public static final String TV_REMOTE_EVENT = "tv-remote-event";
   public static final String LAN_SOURCE_EVENT = "lan-source-event";
   public static final String IME_EXIT_EVENT = "ime-exit";
+  public static final String SYSTEM_COLOR_SCHEME_CHANGED = "system-color-scheme-changed";
 
   private static ReactApplicationContext sharedReactContext;
 
@@ -60,5 +61,16 @@ public class UtilsEvent {
     sharedReactContext
       .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
       .emit(IME_EXIT_EVENT, Arguments.createMap());
+  }
+
+  public static void sendSystemColorSchemeChanged(String colorScheme) {
+    if (sharedReactContext == null || !sharedReactContext.hasActiveCatalystInstance()) return;
+
+    WritableMap params = Arguments.createMap();
+    params.putString("colorScheme", colorScheme == null ? "dark" : colorScheme);
+
+    sharedReactContext
+      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+      .emit(SYSTEM_COLOR_SCHEME_CHANGED, params);
   }
 }
