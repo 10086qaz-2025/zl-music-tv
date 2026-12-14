@@ -21,6 +21,7 @@ import { useTVTheme } from '@/theme/tvTheme'
 import { pop } from '@/navigation'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { useMyList } from '@/store/list/hook'
+import { fetchPlaylists, getQqCookie, resyncPlaylist } from '@/core/qqMusic'
 import listState from '@/store/list/state'
 import { useStatus, useUserApiList } from '@/store/userApi/hook'
 import { playList, playNext, playPrev, togglePlay } from '@/core/player/player'
@@ -81,7 +82,8 @@ function TVPlayer({ componentId }: { componentId: string }) {
   const palette = useTVTheme()
   const isLightTheme = palette.isLight
   const showPlayerSource = useSettingValue('tv.showPlayerSource')
-  const showTouchBackButton = !!useSettingValue('tv.showTouchBackButton')
+  // 车机没有遥控器，返回按钮是刚需：v1.9.47 起播放页强制常显，不再依赖设置开关
+  const showTouchBackButton = true
   const fullscreenLyricSize = resolveTVFullscreenLyricSize(useSettingValue('tv.fullscreenLyricSize'))
   const fsLyricMetrics = useMemo(
     () => getFullscreenLyricMetrics(fullscreenLyricSize, tvSize),
@@ -414,6 +416,35 @@ function TVPlayer({ componentId }: { componentId: string }) {
     dismissLocalDialog()
   }, [dismissLocalDialog]))
 
+  // 当前队列若来自 QQ 音乐歌单，抽屉里给出手动同步入口（v1.9.47）
+  const queueListId = listState.tempListMeta.id ?? ''
+  const canSyncQueue = queueListId.startsWith('userlist_qq_')
+  const handleSyncQueue = useCallback(async() => {
+    if (!queueListId.startsWith('userlist_qq_')) {
+      showTVToast('当前列表不是 QQ 音乐歌单', { tone: 'warn' })
+      return
+    }
+    const dissid = queueListId.slice('userlist_qq_'.length)
+    showTVToast('正在同步歌单…')
+    try {
+      const cookie = await getQqCookie()
+      if (!cookie) {
+        showTVToast('请先登录 QQ 音乐', { tone: 'warn' })
+        return
+      }
+      const lists = await fetchPlaylists(cookie)
+      const target = lists.find(item => String(item.id) === dissid)
+      if (!target) {
+        showTVToast('没找到对应的 QQ 歌单', { tone: 'warn' })
+        return
+      }
+      const count = await resyncPlaylist(target)
+      showTVToast(`已同步 ${count} 首`, { tone: 'success' })
+    } catch (e) {
+      showTVToast('同步失败：' + ((e as Error)?.message ?? '未知错误'), { tone: 'warn' })
+    }
+  }, [queueListId])
+
   const handleTouchBack = useCallback(() => {
     if (queueDrawerOpen) {
       handleCloseQueueDrawer()
@@ -733,9 +764,9 @@ function TVPlayer({ componentId }: { componentId: string }) {
             )}
           </Pressable>
         ) : null}
-        {showControls ? (
+        {showControls && !fullscreenLyrics ? (
           <View style={[styles.dockOverlay, appleLayout.dockOverlay]}>
-            <TVNowPlayingDock progressPercent={progressPercent} now={progress.nowPlayTimeStr || '00:00'} total={progress.maxPlayTimeStr || '00:00'} light={isLightTheme} style={styles.dock} controlsStyle={appleLayout.dockControls}>
+            <TVNowPlayingDock progressPercent={progressPercent} now={progress.nowPlayTimeStr || '00:00'} total={progress.maxPlayTimeStr || '00:00'} duration={progress.maxPlayTime} light={isLightTheme} style={styles.dock} controlsStyle={appleLayout.dockControls}>
             <View style={styles.primaryControls}>
               <TVRoundControl ref={modeFocus.ref as any} label={getPlayModeName(playMode)} iconName={getPlayModeIconName(playMode)} light={isLightTheme} size={appleLayout.controlSmall} onPress={togglePlayMode} onTVFocusChange={handleControlFocusChange} accessibilityLabel={getPlayModeName(playMode)} nextFocusLeft={modeFocus.getNodeHandle() ?? undefined} nextFocusRight={prevFocus.getNodeHandle() ?? modeFocus.getNodeHandle() ?? undefined} nextFocusDown={modeFocus.getNodeHandle() ?? undefined} />
               <TVRoundControl ref={prevFocus.ref as any} label={tvText.controlPrev} iconName="prevMusic" light={isLightTheme} size={appleLayout.controlSmall} onPress={() => { revealControls(); void playPrev() }} onTVFocusChange={handleControlFocusChange} accessibilityLabel={tvText.controlPrev} nextFocusLeft={modeFocus.getNodeHandle() ?? prevFocus.getNodeHandle() ?? undefined} nextFocusRight={playFocus.getNodeHandle() ?? prevFocus.getNodeHandle() ?? undefined} nextFocusDown={prevFocus.getNodeHandle() ?? undefined} />
@@ -758,6 +789,8 @@ function TVPlayer({ componentId }: { componentId: string }) {
           onManageItem={handleManageQueueItem}
           onSaveAll={() => { void openSonglistPicker(queueList, `播放列表全部 ${queueList.length} 首`) }}
           onClearAll={() => { openClearQueueConfirm(queueList.length) }}
+          canSync={canSyncQueue}
+          onSync={() => { void handleSyncQueue() }}
           onClose={handleCloseQueueDrawer}
         />
         <TVDialog
@@ -818,15 +851,15 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle | any> = {
     bottom: 0,
     backgroundColor: 'rgba(3,4,8,0.28)',
   },
-  nowPlayingArea: { flex: 1, minHeight: 0 },
+  nowPlayingArea: { flex: 1, minHeight: 0, marginBottom: tvSize(104) },
   dockOverlay: {
     position: 'absolute',
     zIndex: 30,
     paddingTop: 4,
-    paddingBottom: 0,
+    paddingBottom: tvSize(6),
     paddingHorizontal: 0,
     borderRadius: 0,
-    overflow: 'hidden',
+    overflow: 'visible',
     backgroundColor: 'transparent',
     borderWidth: 0,
     borderColor: 'transparent',

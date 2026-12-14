@@ -29,7 +29,9 @@ import android.view.animation.LinearInterpolator;
 public class TVSplashOverlayView extends View {
   private static final long CORE_SETTLE_MS = 2200L;
   private static final long EXIT_DURATION_MS = 600L;
-  private static final long MAX_COLD_HOLD_MS = 5800L;
+  // 兜底上限拉长：车机(Android 5.1)冷启动解密 bundle + Hermes + 首帧比手机慢，
+  // 原先 5.8s 就强制淡出，RN 还没画出来就露白；现在给足 15s，正常情况仍以 homeReady 为准早退。
+  private static final long MAX_COLD_HOLD_MS = 15000L;
   private static final String WORDMARK = "zl-musicos";
 
   private final boolean isLight;

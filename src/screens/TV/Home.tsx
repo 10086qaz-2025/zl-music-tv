@@ -1,9 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type PropsWithChildren } from 'react'
-import { Animated, Easing, ScrollView, View, findNodeHandle, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
+import { Animated, Easing, Pressable, ScrollView, Text, View, findNodeHandle, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
 import Image from '@/components/common/Image'
 import TVAppleScaffold from '@/components/TV/TVAppleScaffold'
 import TVTopTabs from '@/components/TV/TVTopTabs'
 import TVHeroShelf from '@/components/TV/TVHeroShelf'
+import TVHeroLyricLine from '@/components/TV/TVHeroLyricLine'
+import TVChoiceSheet from '@/components/TV/TVChoiceSheet'
 import TVShelf from '@/components/TV/TVShelf'
 import TVPosterCard from '@/components/TV/TVPosterCard'
 import TVButton from '@/components/TV/TVButton'
@@ -14,9 +16,10 @@ import Focusable from '@/components/TV/Focusable'
 import { tvColors, tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
 import { exitApp, setComponentId, updateSetting } from '@/core/common'
-import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
-import { togglePlay } from '@/core/player/player'
-import { getListMusics } from '@/core/list'
+import { COMPONENT_IDS, LIST_IDS, MUSIC_TOGGLE_MODE_LIST } from '@/config/constant'
+import { togglePlay, playNext, playPrev, playList } from '@/core/player/player'
+import { getListMusics, addListMusics, removeListMusics, removeUserList, setTempList } from '@/core/list'
+import { checkDesktopLyricOverlayPermission, hideDesktopLyric, showDesktopLyric } from '@/core/desktopLyric'
 import { useIsPlay, usePlayerMusicInfo } from '@/store/player/hook'
 import { useMyList } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -40,7 +43,7 @@ import {
   pushTVPlayerScreen,
   pushTVQueueScreen,
 } from '@/navigation/navigation'
-import { createTVTabs, getSourceName } from './utils'
+import { createTVTabs, getPlayModeName, getSourceName, normalizeMusicInfo } from './utils'
 import { dot, tvText } from './labels'
 import { getData, saveData } from '@/plugins/storage'
 import { getCachedTVBoardSource, setCachedTVBoardSource } from '@/core/tvBootCache'
@@ -136,6 +139,14 @@ const TVTabKeepAlive = memo(({ active, children }: PropsWithChildren<{ active: b
   </TVFocusActiveContext.Provider>
 ))
 
+// 首页音质快捷循环四档（与设置页 QUALITY_OPTIONS 一致）
+const HOME_QUALITY_CYCLE: Array<{ q: LX.Quality, label: string, short: string }> = [
+  { q: '128k', label: '流畅 128K', short: '128K' },
+  { q: '320k', label: '高清 320K', short: '320K' },
+  { q: 'flac', label: '无损 FLAC', short: 'FLAC' },
+  { q: 'flac24bit', label: 'Hi-Res 24bit', short: 'Hi-Res' },
+]
+
 function TVHome({ componentId }: { componentId: string }) {
   const palette = useTVTheme()
   const musicInfo = usePlayerMusicInfo()
@@ -147,6 +158,8 @@ function TVHome({ componentId }: { componentId: string }) {
   pactAcceptedRef.current = pactAccepted
   const autoCheckUpdate = useSettingValue('tv.autoCheckUpdate')
   const startupTab = resolveTVStartupTab(useSettingValue('tv.startupTab'))
+  const startupPushPlayDetail = useSettingValue('player.startupPushPlayDetailScreen')
+  const startupPushPlayDetailArmedRef = useRef(false)
   const rawThemeMode = useSettingValue('tv.themeMode')
   const legacyLightTheme = useSettingValue('tv.playerLightTheme')
   const showHomeQuickCards = useSettingValue('tv.showHomeQuickCards')
@@ -157,6 +170,98 @@ function TVHome({ componentId }: { componentId: string }) {
     () => allUserLists.filter(item => item.id !== LIST_IDS.DEFAULT && item.id !== LIST_IDS.LOVE).length,
     [allUserLists],
   )
+
+  // ── 首页快捷工具条（v1.9.46 车机触屏）：歌词开关 / 播放顺序 / 音质 / 收藏 ──
+  const playModeSetting = useSettingValue('player.togglePlayMethod')
+  const playQualitySetting = useSettingValue('player.playQuality')
+  const desktopLyricOn = useSettingValue('desktopLyric.enable')
+  const [homeLovedIds, setHomeLovedIds] = useState<Set<string>>(() => new Set())
+  const homeLoveBusyRef = useRef(false)
+  // 长按「顺序 / 音质」弹出的选择面板（v1.9.47）
+  const [choiceSheet, setChoiceSheet] = useState<null | 'mode' | 'quality' | 'playlist'>(null)
+
+  useEffect(() => {
+    let alive = true
+    const sync = () => {
+      void getListMusics(LIST_IDS.LOVE).then(musics => {
+        if (alive) setHomeLovedIds(new Set(musics.map(m => m.id)))
+      }).catch(() => {})
+    }
+    sync()
+    const onUpdate = (ids: string[]) => {
+      if (Array.isArray(ids) && ids.includes(LIST_IDS.LOVE)) sync()
+    }
+    global.app_event.on('myListMusicUpdate', onUpdate)
+    return () => {
+      alive = false
+      global.app_event.off('myListMusicUpdate', onUpdate)
+    }
+  }, [])
+
+  const isHomeLoved = Boolean(musicInfo.id && homeLovedIds.has(musicInfo.id))
+
+  // 播放顺序：列表循环 → 单曲循环 → 随机 → 顺序 → 停止
+  const cycleHomePlayMode = useCallback(() => {
+    const modes = MUSIC_TOGGLE_MODE_LIST
+    let idx = modes.indexOf(playModeSetting)
+    if (++idx >= modes.length) idx = 0
+    const nextMode = modes[idx]
+    updateSetting({ 'player.togglePlayMethod': nextMode })
+    showTVToast(`播放顺序：${getPlayModeName(nextMode)}`)
+  }, [playModeSetting])
+
+  // 音质：流畅 128K → 高清 320K → 无损 FLAC → Hi-Res（逐次切下一档）
+  const cycleHomeQuality = useCallback(() => {
+    const list = HOME_QUALITY_CYCLE
+    let idx = list.findIndex(item => item.q === playQualitySetting)
+    if (idx < 0) idx = 0
+    const next = list[(idx + 1) % list.length]
+    updateSetting({ 'player.playQuality': next.q })
+    showTVToast(`音质：${next.label}`)
+  }, [playQualitySetting])
+
+  const homeQualityShort = HOME_QUALITY_CYCLE.find(item => item.q === playQualitySetting)?.short ?? '128K'
+
+  const toggleHomeDesktopLyric = useCallback(async() => {
+    try {
+      if (desktopLyricOn) {
+        await hideDesktopLyric()
+        updateSetting({ 'desktopLyric.enable': false })
+        showTVToast('桌面歌词已关闭')
+      } else {
+        try {
+          await checkDesktopLyricOverlayPermission()
+        } catch {
+          showTVToast('请先在设置-桌面歌词里授予悬浮窗权限', { tone: 'warn' })
+          return
+        }
+        await showDesktopLyric()
+        updateSetting({ 'desktopLyric.enable': true })
+        showTVToast('桌面歌词已开启', { tone: 'success' })
+      }
+    } catch {
+      showTVToast('桌面歌词操作失败', { tone: 'warn' })
+    }
+  }, [desktopLyricOn])
+
+  const toggleHomeLove = useCallback(async() => {
+    if (!musicInfo.id || homeLoveBusyRef.current) return
+    homeLoveBusyRef.current = true
+    const wasLoved = homeLovedIds.has(musicInfo.id)
+    try {
+      if (wasLoved) {
+        await removeListMusics(LIST_IDS.LOVE, [musicInfo.id])
+        showTVToast('已取消收藏')
+      } else {
+        await addListMusics(LIST_IDS.LOVE, [normalizeMusicInfo(musicInfo) as LX.Music.MusicInfo], 'top')
+        showTVToast('已收藏到「我的收藏」', { tone: 'love' })
+      }
+    } catch {
+      showTVToast(wasLoved ? '取消收藏失败' : '收藏失败', { tone: 'warn' })
+    } finally {
+      homeLoveBusyRef.current = false
+    }
+  }, [homeLovedIds, musicInfo])
 
   // ── 方案 C 单容器 6-Tab 保活主壳状态（懒挂载 + 保活缓存，回切已访问 Tab 零重建 1 帧瞬显） ──
   const [activeTab, setActiveTab] = useState<TVStartupTab>(() => {
@@ -389,6 +494,10 @@ function TVHome({ componentId }: { componentId: string }) {
     })
     if (decision.consumeSession) {
       startupTabConsumedThisSession = true
+      if (settingState.setting['player.startupPushPlayDetailScreen'] && musicInfo.id) {
+        pushTVPlayerScreen(componentId)
+        return
+      }
       if (decision.targetTab && decision.targetTab !== activeTabRef.current) {
         switchActiveTab(decision.targetTab, { focusContent: true })
         return
@@ -400,7 +509,48 @@ function TVHome({ componentId }: { componentId: string }) {
       queueFocusRefresh()
       focusContentPrimary()
     })
-  }, [focusContentPrimary, queueFocusRefresh, switchActiveTab])
+  }, [focusContentPrimary, queueFocusRefresh, switchActiveTab, musicInfo.id, componentId])
+
+  // 「选择我的歌单」弹窗：行尾「播放全部」直接整单播放
+  const handlePlaylistPlayAll = (listId: string) => {
+    setChoiceSheet(null)
+    void (async() => {
+      const list = await getListMusics(listId)
+      if (!list.length) {
+        showTVToast('这个歌单还是空的')
+        return
+      }
+      await setTempList(listId, list as LX.Music.MusicInfoOnline[])
+      await playList(LIST_IDS.TEMP, 0)
+    })()
+  }
+
+  // 「选择我的歌单」弹窗：行尾「删除」二次确认后删歌单（系统列表不显示删除）
+  const handleDeletePlaylist = (list: { id: string; name: string }) => {
+    showTVDialog({
+      title: `删除歌单「${list.name}」`,
+      message: '删除后本地歌曲记录一并清除，无法撤销。',
+      buttons: [
+        {
+          label: '确认删除',
+          tone: 'danger',
+          autoFocus: true,
+          onPress: () => {
+            void removeUserList([list.id])
+              .then(() => { showTVToast(`已删除「${list.name}」`, { tone: 'success' }) })
+              .catch((e: unknown) => {
+                showTVDialog({
+                  title: '删除失败',
+                  message: e instanceof Error ? e.message : '未知错误',
+                  buttons: [{ label: '知道了', tone: 'primary' }],
+                })
+              })
+          },
+        },
+        { label: '取消', tone: 'dark' },
+      ],
+    })
+  }
 
   // 首次同意版权协议后（TVPactModal 卸载完成后的 commit），把焦点送进首屏内容首焦点
   useEffect(() => {
@@ -412,6 +562,42 @@ function TVHome({ componentId }: { componentId: string }) {
     }, 120)
     return () => { clearTimeout(timer) }
   }, [focusContentPrimary, pactAccepted])
+  // 冷启动「自动进入播放页」：先武装标记，等恢复的歌曲信息到位后跳播放页
+  useEffect(() => {
+    if (pactAccepted && startupPushPlayDetail && !startupTabConsumedThisSession) {
+      startupPushPlayDetailArmedRef.current = true
+    }
+  }, [pactAccepted, startupPushPlayDetail])
+
+  useEffect(() => {
+    if (!startupPushPlayDetailArmedRef.current || !musicInfo.id) return
+    startupPushPlayDetailArmedRef.current = false
+    startupTabConsumedThisSession = true
+    pushTVPlayerScreen(componentId)
+  }, [musicInfo.id, componentId])
+
+  // 超时兜底：开启自动进播放页但无上次播放记录时，回退默认启动页
+  useEffect(() => {
+    if (!startupPushPlayDetailArmedRef.current) return
+    const timer = setTimeout(() => {
+      if (!startupPushPlayDetailArmedRef.current) return
+      startupPushPlayDetailArmedRef.current = false
+      const decision = resolveStartupTabAction({
+        pactAccepted,
+        startupTab,
+        alreadyConsumedThisSession: startupTabConsumedThisSession,
+      })
+      if (!decision.consumeSession) return
+      startupTabConsumedThisSession = true
+      if (decision.targetTab && decision.targetTab !== activeTabRef.current) {
+        switchActiveTab(decision.targetTab, { focusContent: true })
+      } else if (pendingFocusContentRef.current) {
+        focusContentPrimary()
+      }
+    }, 1200)
+    return () => { clearTimeout(timer) }
+  }, [pactAccepted, startupTab, switchActiveTab, focusContentPrimary])
+
   useEffect(() => {
     const decision = resolveStartupTabAction({
       pactAccepted,
@@ -420,6 +606,8 @@ function TVHome({ componentId }: { componentId: string }) {
     })
     if (!decision.consumeSession) return
     startupTabConsumedThisSession = true
+    // 已决定进播放页时不再跳默认启动页（等恢复歌曲到位或超时回退）
+    if (startupPushPlayDetailArmedRef.current) return
     if (decision.targetTab && decision.targetTab !== activeTabRef.current) {
       switchActiveTab(decision.targetTab, { focusContent: true })
     } else if (pendingFocusContentRef.current) {
@@ -1011,6 +1199,8 @@ function TVHome({ componentId }: { componentId: string }) {
         ref: quickRefsBySlot[slotIndex],
         handle: quickHandlesBySlot[slotIndex],
         upHandle: upHandles[slotIndex],
+        // 只有「我的歌单」支持长按弹歌单列表，其余卡片保持纯点击
+        onLongPress: undefined as undefined | (() => void),
       }
       switch (slotId) {
         case 'recent':
@@ -1112,6 +1302,8 @@ function TVHome({ componentId }: { componentId: string }) {
             onPress: () => {
               switchActiveTab('mylist', { focusContent: true })
             },
+            // 长按：直接弹出自建歌单列表，选中即把该歌单塞进临时队列开始播放
+            onLongPress: () => { setChoiceSheet('playlist') },
           }
         case 'search':
           return {
@@ -1205,13 +1397,129 @@ function TVHome({ componentId }: { componentId: string }) {
                 isPlaying={isPlay}
                 liveProgress={Boolean(musicInfo.id)}
                 liveProgressActive={activeTab === 'home' && Boolean(musicInfo.id)}
+                lyricNode={musicInfo.id ? <TVHeroLyricLine active={activeTab === 'home'} hasTrack /> : null}
               >
-                <TVButton ref={playFocus.ref as any} label={musicInfo.id ? '进入播放页' : tvText.viewSonglists} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
-                  if (musicInfo.id) { pushTVPlayerScreen(componentId); return }
-                  switchActiveTab('mylist', { focusContent: true })
-                }} nextFocusUp={getActiveTabHandle() ?? playHandle} nextFocusLeft={playHandle} nextFocusRight={queueHandle ?? searchHandle ?? playHandle} nextFocusDown={(showHomeQuickCards ? quick0Handle : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? playHandle} />
-                <TVButton ref={queueFocus.ref as any} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
-                <TVButton ref={searchFocus.ref as any} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
+                <View style={styles.heroActions}>
+                  {musicInfo.id ? (
+                    <View style={styles.heroRow}>
+                      <Pressable
+                        onPress={() => { void playPrev() }}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>上一首</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { if (musicInfo.id) togglePlay() }}
+                        style={[styles.heroChip, styles.heroChipPrimary, { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.accentText, fontWeight: '900' }]} numberOfLines={1}>{isPlay ? '暂停' : '播放'}</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { void playNext() }}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>下一首</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { void toggleHomeDesktopLyric() }}
+                        style={[styles.heroChip, {
+                          backgroundColor: desktopLyricOn ? palette.accentBg : palette.pillBg,
+                          borderColor: desktopLyricOn ? palette.accentBorder : palette.border,
+                        }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: desktopLyricOn ? palette.accentText : palette.text }]} numberOfLines={1}>
+                          {`歌词 ${desktopLyricOn ? '开' : '关'}`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={cycleHomePlayMode}
+                        onLongPress={() => { setChoiceSheet(choiceSheet === 'mode' ? null : 'mode') }}
+                        delayLongPress={420}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                          {`顺序 ${getPlayModeName(playModeSetting)}`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={cycleHomeQuality}
+                        onLongPress={() => { setChoiceSheet(choiceSheet === 'quality' ? null : 'quality') }}
+                        delayLongPress={420}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                          {`音质 ${homeQualityShort}`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { void toggleHomeLove() }}
+                        style={[styles.heroChip, {
+                          backgroundColor: isHomeLoved ? (palette.isLight ? 'rgba(225,29,72,0.14)' : 'rgba(255,77,109,0.20)') : palette.pillBg,
+                          borderColor: isHomeLoved ? (palette.isLight ? 'rgba(225,29,72,0.55)' : 'rgba(255,77,109,0.60)') : palette.border,
+                        }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: isHomeLoved ? (palette.isLight ? '#E11D48' : '#FF4D6D') : palette.text }]} numberOfLines={1}>
+                          {isHomeLoved ? '已收藏 ♥' : '收藏 ♡'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {/* v1.9.48：长按「顺序 / 音质」改为按钮下方原位展开选项，不再弹居中面板 */}
+                  {choiceSheet === 'mode' ? (
+                    <View style={styles.inlineOptions}>
+                      {[
+                        { label: '列表循环', value: 'listLoop' },
+                        { label: '单曲循环', value: 'singleLoop' },
+                        { label: '随机播放', value: 'random' },
+                        { label: '顺序播放', value: 'list' },
+                      ].map(opt => {
+                        const active = playModeSetting === opt.value
+                        return (
+                          <Pressable
+                            key={opt.value}
+                            onPress={() => {
+                              updateSetting({ 'player.togglePlayMethod': opt.value as LX.AppSetting['player.togglePlayMethod'] })
+                              showTVToast(`播放顺序：${getPlayModeName(opt.value as LX.AppSetting['player.togglePlayMethod'])}`)
+                              setChoiceSheet(null)
+                            }}
+                            style={[styles.inlineOption, { backgroundColor: active ? palette.accentBg : palette.pillBg, borderColor: active ? palette.accentBorder : palette.border }]}
+                          >
+                            <Text style={[styles.inlineOptionText, { color: active ? palette.accentText : palette.text }]} numberOfLines={1}>{opt.label}</Text>
+                          </Pressable>
+                        )
+                      })}
+                    </View>
+                  ) : null}
+                  {choiceSheet === 'quality' ? (
+                    <View style={styles.inlineOptions}>
+                      {HOME_QUALITY_CYCLE.map(opt => {
+                        const active = playQualitySetting === opt.q
+                        return (
+                          <Pressable
+                            key={opt.q}
+                            onPress={() => {
+                              updateSetting({ 'player.playQuality': opt.q })
+                              showTVToast(`音质：${opt.label}`)
+                              setChoiceSheet(null)
+                            }}
+                            style={[styles.inlineOption, { backgroundColor: active ? palette.accentBg : palette.pillBg, borderColor: active ? palette.accentBorder : palette.border }]}
+                          >
+                            <Text style={[styles.inlineOptionText, { color: active ? palette.accentText : palette.text }]} numberOfLines={1}>{opt.label}</Text>
+                          </Pressable>
+                        )
+                      })}
+                    </View>
+                  ) : null}
+                  {/* 第二行：低频入口挪下来，主行只留常用操作 */}
+                  <View style={[styles.heroRow, styles.heroRowSecondary]}>
+                    <TVButton ref={playFocus.ref as any} label={musicInfo.id ? '进入播放页' : tvText.viewSonglists} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
+                      if (musicInfo.id) { pushTVPlayerScreen(componentId); return }
+                      switchActiveTab('mylist', { focusContent: true })
+                    }} nextFocusUp={getActiveTabHandle() ?? playHandle} nextFocusLeft={playHandle} nextFocusRight={queueHandle ?? searchHandle ?? playHandle} nextFocusDown={(showHomeQuickCards ? quick0Handle : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? playHandle} />
+                    <TVButton ref={queueFocus.ref as any} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
+                    <TVButton ref={searchFocus.ref as any} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
+                  </View>
+                </View>
               </TVHeroShelf>
             </View>
 
@@ -1254,6 +1562,7 @@ function TVHome({ componentId }: { componentId: string }) {
                       handleQuickFocusChange(focused)
                     }}
                     onPress={entry.onPress}
+                    onLongPress={entry.onLongPress}
                     nextFocusUp={entry.upHandle ?? getActiveTabHandle() ?? selfHandle}
                     nextFocusLeft={leftHandle}
                     nextFocusRight={rightHandle}
@@ -1617,6 +1926,38 @@ function TVHome({ componentId }: { componentId: string }) {
         ) : null}
       </TVAppleScaffold>
       <TVPactModal visible={shouldShowTVPactModal(pactAccepted)} onAccept={handleAcceptPact} />
+      <TVChoiceSheet
+        visible={choiceSheet === 'playlist'}
+        title="选择我的歌单"
+        options={allUserLists.map(item => {
+          const deletable = !['default', 'love', 'temp', 'download'].includes(item.id)
+          return {
+            label: item.name,
+            value: item.id,
+            hint: item.id === LIST_IDS.LOVE ? '收藏夹' : undefined,
+            actions: [
+              { label: '▶ 播放全部', tone: 'primary' as const, onPress: () => { handlePlaylistPlayAll(item.id) } },
+              ...(deletable
+                ? [{ label: '删除', tone: 'danger' as const, onPress: () => { handleDeletePlaylist(item) } }]
+                : []),
+            ],
+          }
+        })}
+        onSelect={value => {
+          setChoiceSheet(null)
+          void (async() => {
+            const list = await getListMusics(value)
+            if (!list.length) {
+              showTVToast('这个歌单还是空的')
+              return
+            }
+            await setTempList(value, list as LX.Music.MusicInfoOnline[])
+            await playList(LIST_IDS.TEMP, 0)
+            // v1.9.48：选中歌单后留在首页直接播放，不再跳进播放页
+          })()
+        }}
+        onClose={() => { setChoiceSheet(null) }}
+      />
     </View>
   )
 }
@@ -1646,6 +1987,72 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     gap: tvSize(14),
     marginTop: tvSize(16),
     paddingVertical: tvSize(6),
+  },
+  toolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tvSize(10),
+    marginTop: tvSize(12),
+  },
+  toolChip: {
+    minHeight: tvSize(44),
+    paddingHorizontal: tvSize(20),
+    borderRadius: 999,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolChipText: {
+    fontWeight: '800',
+    fontSize: tvFont(15),
+  },
+  heroActions: {
+    flex: 1,
+    flexDirection: 'column',
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: tvSize(8),
+  },
+  heroRowSecondary: {
+    gap: tvSize(16),
+    marginTop: tvSize(8),
+  },
+  inlineOptions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: tvSize(10),
+    marginTop: tvSize(12),
+  },
+  inlineOption: {
+    minHeight: tvSize(40),
+    paddingHorizontal: tvSize(16),
+    borderRadius: tvSize(12),
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineOptionText: {
+    fontSize: tvFont(15),
+    fontWeight: '800',
+  },
+  heroChip: {
+    minHeight: tvSize(44),
+    paddingHorizontal: tvSize(14),
+    borderRadius: 999,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroChipPrimary: {
+    paddingHorizontal: tvSize(20),
+  },
+  heroChipText: {
+    fontWeight: '800',
+    fontSize: tvFont(15),
   },
   quickCard: {
     flex: 1,

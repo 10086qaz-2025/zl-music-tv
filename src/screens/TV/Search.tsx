@@ -28,6 +28,7 @@ import { pushTVDetailScreen, pushTVPlayerScreen, pushTVSingerScreen } from '@/na
 import { useNavigationComponentDidDisappear } from '@/navigation/hooks'
 import { addListMusics, createUserList, getListMusics, removeListMusics, setTempList } from '@/core/list'
 import { getUserLists } from '@/utils/listManage'
+import { updateSetting } from '@/core/common'
 import {
   extractPrimarySingerName,
   isTVSingerFollowed,
@@ -1647,7 +1648,7 @@ function TVSearch({
                   ref={inputRef}
                   value={text}
                   onChangeText={setText}
-                  placeholder="按 OK 调起电视输入法"
+                  placeholder="点这里输入歌名 / 歌手"
                   placeholderTextColor={palette.dimText}
                   style={[styles.inputInner, { color: palette.text }]}
                   returnKeyType="search"
@@ -1683,6 +1684,16 @@ function TVSearch({
               }} />
             )}
             <TVButton ref={searchButtonFocus.ref as any} label={activeSearchLoading ? tvText.searching : tvText.search} tone="dark" onPress={() => { void handleSearch() }} hasTVPreferredFocus={!embedded} nextFocusUp={lanSearchHandle ?? getActiveTabHandle() ?? searchButtonHandle} nextFocusLeft={inputBoxHandle ?? getInputHandle() ?? searchButtonHandle} nextFocusRight={rightEntryHandle ?? searchButtonHandle} nextFocusDown={firstHotHandle ?? searchButtonHandle} />
+            {/* 车机触屏：一键在内置键盘 / 系统输入法之间切换（v1.9.47） */}
+            <TVButton
+              label={searchSystemIme ? '内置键盘' : '系统输入法'}
+              tone="dark"
+              onPress={() => { updateSetting({ 'tv.searchSystemIme': !searchSystemIme }) }}
+              nextFocusUp={lanSearchHandle ?? getActiveTabHandle() ?? undefined}
+              nextFocusLeft={searchButtonHandle ?? undefined}
+              nextFocusRight={rightEntryHandle ?? undefined}
+              nextFocusDown={firstHotHandle ?? undefined}
+            />
           </View>
           <TVText variant="cardTitle" style={styles.blockTitle}>{showSuggest ? '猜你想搜' : tvText.hotSearch}</TVText>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.hotWrap} contentContainerStyle={styles.hotContent}>
@@ -1764,7 +1775,8 @@ function TVSearch({
               </ScrollView>
             </>
           )}
-          <TVSearchKeyboard firstKeyRef={firstKeyboardKeyFocus} onFirstKeyReady={handleKeyboardFirstKeyReady} onKeyPress={handleKeyboardKey} onBackspace={handleKeyboardBackspace} onClear={handleKeyboardClear} onSubmit={handleKeyboardSubmit} nextFocusUp={hasHistory ? (lastHistoryHandle ?? clearHistoryHandle ?? lastHotHandle) : lastHotHandle} topRowFocusUpTargets={keyboardTopRowFocusUps} nextFocusRight={rightEntryHandle} />
+          {/* 走系统输入法时不再渲染电视内置键盘，把高度让给搜索结果（车机触屏） */}
+          {!searchSystemIme && <TVSearchKeyboard firstKeyRef={firstKeyboardKeyFocus} onFirstKeyReady={handleKeyboardFirstKeyReady} onKeyPress={handleKeyboardKey} onBackspace={handleKeyboardBackspace} onClear={handleKeyboardClear} onSubmit={handleKeyboardSubmit} nextFocusUp={hasHistory ? (lastHistoryHandle ?? clearHistoryHandle ?? lastHotHandle) : lastHotHandle} topRowFocusUpTargets={keyboardTopRowFocusUps} nextFocusRight={rightEntryHandle} />}
         </TVGlassPanel>
         <TVGlassPanel style={[styles.resultPanel, { backgroundColor: palette.panelBg }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sourceTabWrap} contentContainerStyle={styles.sourceTabContent}>

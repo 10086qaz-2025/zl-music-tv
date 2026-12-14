@@ -9,6 +9,7 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint;
 import com.reactnativenavigation.react.NavigationReactNativeHost;
 import java.util.List;
 
+import cn.toside.music.mobile.audioeffect.AudioEffectPackage;
 import cn.toside.music.mobile.cache.CachePackage;
 import cn.toside.music.mobile.crypto.BundleCrypto;
 import cn.toside.music.mobile.crypto.CryptoPackage;
@@ -38,6 +39,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new CryptoPackage());
           packages.add(new UserApiPackage());
           packages.add(new QqLoginPackage());
+          packages.add(new AudioEffectPackage());
           return packages;
         }
 

@@ -4,9 +4,12 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import com.reactnativenavigation.NavigationActivity;
 
@@ -29,6 +32,8 @@ public class MainActivity extends NavigationActivity {
   private int swallowedKeyCode = KeyEvent.KEYCODE_UNKNOWN;
 
   private TVSplashOverlayView splashOverlay;
+  /** 关掉开机动画时用的纯色占位层：只保证「不露白」，到首帧就绪立即淡出（v1.9.42） */
+  private View plainCover;
   private boolean homeReady = false;
   // 主动退出应用时置 true：待 MainActivity 完整走完 onPause -> onStop -> onDestroy 交回系统桌面后再结束空进程，
   // 杜绝 Sony Bravia / Android TV 将前台硬杀误判为崩溃并自动重启应用（Issue #29）
@@ -50,7 +55,50 @@ public class MainActivity extends NavigationActivity {
       if (activity.splashOverlay != null) {
         activity.splashOverlay.markHomeReady();
       }
+      activity.removePlainCover();
     });
+  }
+
+  /** 首帧就绪后移除纯色占位层（600ms 淡出，给 RN 首帧留出余量，避免硬切露白） */
+  private void removePlainCover() {
+    final View cover = plainCover;
+    if (cover == null) return;
+    plainCover = null;
+    try {
+      cover.animate().alpha(0f).setDuration(600).withEndAction(() -> {
+        ViewGroup parent = (ViewGroup) cover.getParent();
+        if (parent != null) parent.removeView(cover);
+      }).start();
+    } catch (Throwable ignored) {
+      ViewGroup parent = (ViewGroup) cover.getParent();
+      if (parent != null) parent.removeView(cover);
+    }
+  }
+
+  /**
+   * 纯色启动占位：只有「关掉开机动画」的用户才会用到。
+   * 旧逻辑在这种情况下什么都不盖，RN 首帧出来前就是几秒空白（浅色机型上表现为白屏）。
+   */
+  private void attachPlainCover(boolean isLight) {
+    ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+    if (decor == null) return;
+    FrameLayout cover = new FrameLayout(this);
+    cover.setBackgroundColor(isLight ? Color.rgb(245, 247, 252) : Color.rgb(7, 9, 17));
+    cover.setClickable(true);
+    TextView title = new TextView(this);
+    title.setText("ZL MUSIC");
+    title.setTextSize(20f);
+    title.setLetterSpacing(0.22f);
+    title.setTextColor(isLight ? Color.rgb(17, 24, 39) : Color.rgb(226, 232, 240));
+    FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    titleLp.gravity = Gravity.CENTER;
+    cover.addView(title, titleLp);
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    decor.addView(cover, lp);
+    plainCover = cover;
+    if (homeReady) removePlainCover();
   }
 
   public static void previewBootAnimationFromJS(boolean isLight) {
@@ -75,8 +123,9 @@ public class MainActivity extends NavigationActivity {
         isLight ? Color.rgb(245, 247, 252) : Color.rgb(7, 9, 17)
       ));
     }
-    if (BuildConfig.IS_TV_BUILD && savedInstanceState == null && TVSplashPrefs.isEnabled(this)) {
-      attachSplashOverlay(isLight, false);
+    if (BuildConfig.IS_TV_BUILD && savedInstanceState == null) {
+      if (TVSplashPrefs.isEnabled(this)) attachSplashOverlay(isLight, false);
+      else attachPlainCover(isLight);
     }
   }
 
@@ -118,6 +167,11 @@ public class MainActivity extends NavigationActivity {
       ViewGroup parent = (ViewGroup) splashOverlay.getParent();
       if (parent != null) parent.removeView(splashOverlay);
       splashOverlay = null;
+    }
+    if (plainCover != null) {
+      ViewGroup parent = (ViewGroup) plainCover.getParent();
+      if (parent != null) parent.removeView(plainCover);
+      plainCover = null;
     }
     if (currentActivityRef != null && currentActivityRef.get() == this) {
       currentActivityRef.clear();

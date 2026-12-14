@@ -25,6 +25,7 @@ import { extractPrimarySingerName, getTVAlbumDetail } from '@/core/tvSinger'
 import { getTVUserListCovers, saveTVUserListCover } from '@/core/tvListCovers'
 import { clearTVRecentPlays, loadTVRecentPlays, removeTVRecentPlayItem, subscribeTVRecentPlays } from '@/core/tvPlaybackMeta'
 import { addListMusics, createUserList, getListMusics, removeListMusics, setTempList } from '@/core/list'
+import syncSourceList from '@/core/syncSourceList'
 import { getUserLists } from '@/utils/listManage'
 import { useMyList } from '@/store/list/hook'
 import { usePlayerMusicInfo } from '@/store/player/hook'
@@ -70,6 +71,7 @@ function TVDetail({ componentId, payload }: Props) {
   const [listLimit, setListLimit] = useState(30)
   const [loadedPage, setLoadedPage] = useState(1)
   const [savingList, setSavingList] = useState(false)
+  const [remoteSyncing, setRemoteSyncing] = useState(false)
   const [lovedIds, setLovedIds] = useState<Set<string>>(() => new Set())
   const [detailMeta, setDetailMeta] = useState<DetailMetaState>(() => ({
     author: payload.type === 'songlist'
@@ -103,6 +105,7 @@ function TVDetail({ componentId, payload }: Props) {
   const playAllFocus = useTVFocusRef()
   const collectFocus = useTVFocusRef()
   const appendAllFocus = useTVFocusRef()
+  const syncRemoteFocus = useTVFocusRef()
   const firstRowFocus = useTVFocusRef()
   const retryFocus = useTVFocusRef()
   const loadMoreFocus = useTVFocusRef()
@@ -288,6 +291,31 @@ function TVDetail({ componentId, payload }: Props) {
     global.app_event.on('myListMusicUpdate', handleMusicUpdate)
     return () => { global.app_event.off('myListMusicUpdate', handleMusicUpdate) }
   }, [payload])
+
+  // 立即同步这张在线导入歌单（v1.9.42）：用户嫌后台自动同步慢时，可以手动点这里
+  const handleSyncRemote = async() => {
+    if (payload.type !== 'userlist' || remoteSyncing) return
+    const target = payload.userlist
+    if (!target.source || !target.sourceListId) return
+    setRemoteSyncing(true)
+    try {
+      await syncSourceList(target)
+      const fresh = await getListMusics(payload.id)
+      if (mountedRef.current) {
+        setList([...fresh] as unknown as LX.Music.MusicInfoOnline[])
+        setTotal(fresh.length)
+      }
+      showTVToast(`已同步「${target.name}」：${fresh.length} 首`, { tone: 'success' })
+    } catch (err: unknown) {
+      setLocalDialog({
+        title: '同步失败',
+        message: err instanceof Error ? err.message : '网络或账号状态异常，请稍后重试',
+        buttons: [{ label: '确定', tone: 'primary' }],
+      })
+    } finally {
+      if (mountedRef.current) setRemoteSyncing(false)
+    }
+  }
 
   // 最近播放实时刷新
   useEffect(() => {
@@ -742,6 +770,8 @@ function TVDetail({ componentId, payload }: Props) {
           : 'OK 播放单曲 · 长按 OK 加入歌单、收藏或查看歌手')
 
   const showRenameBtn = payload.type === 'userlist' && payload.id !== LIST_IDS.LOVE
+  // 在线导入歌单（QQ/网易云/酷我…）给一个手动「同步」按钮
+  const canSyncRemote = payload.type === 'userlist' && !!payload.userlist.source && !!payload.userlist.sourceListId
   const showClearRecentBtn = payload.type === 'recent' && list.length > 0
   const showCollectBtn = payload.type !== 'userlist' && payload.type !== 'recent'
   const hasMiddleBtn = showCollectBtn || showRenameBtn || showClearRecentBtn
@@ -750,6 +780,7 @@ function TVDetail({ componentId, payload }: Props) {
   const playAllHandle = playAllFocus.getNodeHandle() ?? undefined
   const middleHandle = hasMiddleBtn ? (collectFocus.getNodeHandle() ?? undefined) : undefined
   const appendAllHandle = appendAllFocus.getNodeHandle() ?? undefined
+  const syncRemoteHandle = canSyncRemote ? (syncRemoteFocus.getNodeHandle() ?? undefined) : undefined
   const hasListContent = list.length > 0
   const hasRetryAction = !loading && !!error
   const firstRowHandle = hasListContent ? (firstRowFocus.getNodeHandle() ?? undefined) : undefined
@@ -862,9 +893,22 @@ function TVDetail({ componentId, payload }: Props) {
               onPress={() => { void handleAppendAllToQueue() }}
               nextFocusUp={headerBackHandle ?? appendAllHandle}
               nextFocusLeft={middleHandle ?? playAllHandle ?? appendAllHandle}
-              nextFocusRight={appendAllHandle}
+              nextFocusRight={syncRemoteHandle ?? appendAllHandle}
               nextFocusDown={hasLowerTarget ? lowerTargetHandle : appendAllHandle}
             />
+            {canSyncRemote ? (
+              <TVButton
+                ref={syncRemoteFocus.ref as any}
+                label={remoteSyncing ? '同步中…' : '⟳ 同步'}
+                tone="ghost"
+                style={styles.actionBtn}
+                onPress={() => { void handleSyncRemote() }}
+                nextFocusUp={headerBackHandle ?? syncRemoteHandle}
+                nextFocusLeft={appendAllHandle ?? middleHandle ?? syncRemoteHandle}
+                nextFocusRight={syncRemoteHandle}
+                nextFocusDown={hasLowerTarget ? lowerTargetHandle : syncRemoteHandle}
+              />
+            ) : null}
           </View>
         </View>
       </View>

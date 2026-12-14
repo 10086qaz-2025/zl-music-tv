@@ -7,7 +7,8 @@ test('1080p：封面方形、版式居中、底栏贴底', () => {
   ok(l.albumColumn.left > 0 && l.albumColumn.top > 0, '封面不在屏幕原点')
   ok(l.lyricColumn.top === l.albumColumn.top, '歌词顶边与封面对齐（v1.9.24 规则）')
   eq(l.lyricColumn.height, l.coverStage.height, '歌词高度与封面同高')
-  ok(l.dockOverlay.top > l.lyricColumn.top, '底栏在歌词区下方')
+  // v1.9.46：底栏不再用 top 钉在固定高度（那样会裁掉控制按钮），改为贴底 + 内容撑高
+  ok(!('top' in l.dockOverlay), '底栏不用 top 定位（自适应高度）')
   eq(l.dockOverlay.bottom, 0, '底栏贴到屏幕底')
   ok(l.controlPrimary > l.controlSmall, '播放键比其他键大')
 })
@@ -17,8 +18,8 @@ test('720p 与 1080p 产出恒定版式（等比适配 = 比例一致只更清�
   const b = buildPlayerLayout(1280, 720, { scale: 1 })
   eq(b.coverStage.width, a.coverStage.width, '封面尺寸跨屏幕恒定（metrics.scale 封顶生效）')
   eq(b.controlSmall, a.controlSmall)
-  // offsetY 随屏幕居中偏移，但版式内部相对位置恒定
-  eq(b.dockOverlay.top - b.lyricColumn.top, a.dockOverlay.top - a.lyricColumn.top, '底栏相对歌词区的距离恒定')
+  // offsetY 随屏幕居中偏移，但版式内部相对位置恒定；底栏永远贴底
+  eq(b.dockOverlay.bottom, a.dockOverlay.bottom, '底栏贴底位置恒定')
 })
 
 test('scale 下限 0.92 保护（超宽屏不无限缩小）', () => {

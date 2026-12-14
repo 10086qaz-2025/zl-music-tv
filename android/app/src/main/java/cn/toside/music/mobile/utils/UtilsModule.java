@@ -264,6 +264,29 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     });
   }
 
+  /** v1.9.48：重启应用（车机没有任务管理，界面缩放等需重启才完整生效的设置在 App 内一键重启） */
+  @ReactMethod
+  public void restartApp() {
+    Log.d("Utils", "Restart app...");
+    try {
+      LanImportServer.stopServer();
+    } catch (Exception ignored) {}
+    try {
+      Context appCtx = reactContext.getApplicationContext();
+      Intent launchIntent = appCtx.getPackageManager().getLaunchIntentForPackage(appCtx.getPackageName());
+      if (launchIntent == null) {
+        launchIntent = new Intent(appCtx, MainActivity.class);
+      }
+      launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+      appCtx.startActivity(launchIntent);
+    } catch (Exception ignored) {}
+    // 给新实例留出启动窗口后再结束旧进程，避免系统误判崩溃
+    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+      android.os.Process.killProcess(android.os.Process.myPid());
+      System.exit(0);
+    }, 600);
+  }
+
   @ReactMethod
   public void getSupportedAbis(Promise promise) {
     // https://github.com/react-native-device-info/react-native-device-info/blob/ff8f672cb08fa39a887567d6e23e2f08778e8340/android/src/main/java/com/learnium/RNDeviceInfo/RNDeviceModule.java#L877

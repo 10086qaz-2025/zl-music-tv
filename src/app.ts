@@ -15,6 +15,9 @@ import { AppState } from 'react-native'
 import { pause } from '@/core/player/player'
 import settingState from '@/store/setting/state'
 import { shouldAutoPauseOnBackground } from '@/screens/TV/tvPreferences'
+import { registerDesktopLyricActions } from '@/core/desktopLyricActions'
+import { applyTVUiScale } from '@/theme/tv'
+import { getTVUiScaleRatio } from '@/theme/tvUiScale'
 
 listenLaunchEvent()
 
@@ -35,7 +38,14 @@ void Promise.all([
   windowSizeTools.init(),
   resolveIsTV(),
 ]).then(async([preloaded]) => {
+  // 先应用整体界面缩放（布局层）：必须在任何 TV UI 组件模块动态加载前完成，
+  // 否则组件 styles 已按旧 tvMetrics.scale 算好，改倍率不会生效。
+  const setting = preloaded[storageDataPrefix.setting] as LX.AppSetting | undefined
+  applyTVUiScale(getTVUiScaleRatio(setting?.['tv.uiScale']))
+
   hydrateTVBoardSource(preloaded.tv_board_source)
+  // 桌面歌词轻点操作条（上一首/暂停/下一首/解锁）的回调，越早注册越稳
+  registerDesktopLyricActions()
   const fontSize = await getFontSize()
   global.lx.fontSize = fontSize
   bootLog('Font size setting loaded.')

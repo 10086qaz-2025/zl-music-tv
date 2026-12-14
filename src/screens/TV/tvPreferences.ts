@@ -89,6 +89,8 @@ export type TVPreferenceKey =
   | 'tv.startupTab'
   | 'tv.rememberLastSource'
   | 'tv.autoCheckUpdate'
+  | 'player.startupAutoPlay'
+  | 'player.startupPushPlayDetailScreen'
 
 export interface TVPreferenceItem {
   key: TVPreferenceKey
@@ -176,6 +178,16 @@ export const TV_PREFERENCE_GROUPS: TVPreferenceGroup[] = [
     title: '音源与启动',
     subtitle: '管理默认启动页、冷启动音源恢复与自动更新策略',
     items: [
+      {
+        key: 'player.startupAutoPlay',
+        title: '启动时自动播放',
+        desc: '开启后启动软件自动接着上次的歌曲继续播放；关闭则只恢复上次歌曲信息、不自动出声',
+      },
+      {
+        key: 'player.startupPushPlayDetailScreen',
+        title: '启动自动进入播放页',
+        desc: '开启后启动软件直接进入播放页（优先级高于「默认启动页」，无上次播放记录时回退到默认页）',
+      },
       {
         key: 'tv.startupTab',
         kind: 'startupTab',

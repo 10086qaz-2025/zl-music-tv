@@ -156,6 +156,8 @@ function TVPreferences({
   const autoCheckUpdate = useSettingValue('tv.autoCheckUpdate')
   const startupTab = resolveTVStartupTab(useSettingValue('tv.startupTab'))
   const fullscreenLyricSize = resolveTVFullscreenLyricSize(useSettingValue('tv.fullscreenLyricSize'))
+  const startupAutoPlay = useSettingValue('player.startupAutoPlay')
+  const startupPushPlayDetailScreen = useSettingValue('player.startupPushPlayDetailScreen')
 
   const switchValues: Record<BooleanPreferenceKey, boolean> = useMemo(() => ({
     'tv.showPlayerSource': showPlayerSource,
@@ -165,7 +167,9 @@ function TVPreferences({
     'tv.searchSystemIme': searchSystemIme,
     'tv.rememberLastSource': rememberLastSource,
     'tv.autoCheckUpdate': autoCheckUpdate,
-  }), [showPlayerSource, backgroundPlay, showHomeQuickCards, showTouchBackButton, searchSystemIme, rememberLastSource, autoCheckUpdate])
+    'player.startupAutoPlay': startupAutoPlay,
+    'player.startupPushPlayDetailScreen': startupPushPlayDetailScreen,
+  }), [showPlayerSource, backgroundPlay, showHomeQuickCards, showTouchBackButton, searchSystemIme, rememberLastSource, autoCheckUpdate, startupAutoPlay, startupPushPlayDetailScreen])
 
   const visibleGroups = useMemo(
     () => TV_PREFERENCE_GROUPS.map(group => ({

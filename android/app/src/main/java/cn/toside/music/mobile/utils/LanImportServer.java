@@ -360,6 +360,11 @@ public class LanImportServer extends NanoHTTPD {
         notify("songlist-export", payload);
         return json("{\"ok\":true,\"message\":\"已提交\"}");
       }
+      if ("/api/qq-cookie".equals(uri)) {
+        // 手机粘贴 QQ 音乐 Cookie 推给电视，绕开车机 WebView 太老无法网页登录的问题
+        notify("qq-cookie", payload);
+        return json("{\"ok\":true,\"message\":\"已提交\"}");
+      }
     }
     return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not Found");
   }

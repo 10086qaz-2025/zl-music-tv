@@ -40,6 +40,21 @@ export const tvMetrics = getTVLayoutMetrics(initialWindow.width, initialWindow.h
 export const tvSize = (value: number) => Math.round(value * tvMetrics.scale)
 export const tvFont = (value: number) => Math.round(value * tvMetrics.fontScale)
 
+// ── 整体界面缩放（布局层） ──
+// 文字缩放由 TVText 逐条动态应用（设置里改完立即生效）；但布局尺寸 tvSize / tvTokens
+// 是在模块加载时按 tvMetrics.scale 计算好的常量，无法像文字一样动态逐条改。
+// 因此在 App 启动、TV 组件模块尚未加载前，用 applyTVUiScale 把缩放倍率并入 tvMetrics.scale
+// 并重建 tokens，让「按钮 / 卡片 / 间距 / 圆角」跟着一起放大。
+// 改「界面字号」后：文字立即变化；布局需重启 App 后按新倍率完整重算（启动时自动应用）。
+let uiScaleApplied = 1
+export const applyTVUiScale = (ratio: number) => {
+  const target = Number.isFinite(ratio) && ratio > 0 ? ratio : 1
+  if (target === uiScaleApplied) return
+  tvMetrics.scale = (tvMetrics.scale / uiScaleApplied) * target
+  uiScaleApplied = target
+  Object.assign(tvTokens, makeTVTokens())
+}
+
 export const tvColors = {
   bg: '#0a0d15',
   bgDeep: '#060810',
@@ -80,7 +95,9 @@ export const tvColors = {
   focusWarnBg: '#F5C451',
 } as const
 
-export const tvTokens = {
+type TVTokens = Record<string, number>
+
+const makeTVTokens = (): TVTokens => ({
   radius: tvSize(22),
   radiusLg: tvSize(30),
   radiusXl: tvSize(38),
@@ -98,4 +115,6 @@ export const tvTokens = {
   heroTitle: tvFont(56),
   railTitle: tvFont(28),
   focusScale: 1.025,
-} as const
+})
+
+export const tvTokens: TVTokens = makeTVTokens()

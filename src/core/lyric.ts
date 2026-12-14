@@ -14,6 +14,9 @@ import {
   setDesktopLyricPlaybackRate,
   toggleDesktopLyricTranslation,
   toggleDesktopLyricRoma,
+  showDesktopLyric,
+  hideDesktopLyric,
+  isDesktopLyricVisible,
 } from '@/core/desktopLyric'
 import { getPosition } from '@/plugins/player'
 import playerState from '@/store/player/state'
@@ -64,6 +67,10 @@ export const pause = () => {
  */
 export const stop = () => {
   void handleSetLyric('')
+  // 真正停止（没有歌）时隐藏桌面歌词悬浮窗，避免「无歌词但窗口还在」被误触
+  if (!playerState.musicInfo.id && settingState.setting['desktopLyric.enable'] && isDesktopLyricVisible()) {
+    void hideDesktopLyric()
+  }
 }
 
 /**
@@ -103,6 +110,10 @@ export const toggleRoma = async(isShowLyricRoma: boolean) => {
 }
 
 export const play = () => {
+  // 恢复播放时，若桌面歌词已开启但悬浮窗之前被隐藏，重新显示
+  if (settingState.setting['desktopLyric.enable'] && !isDesktopLyricVisible()) {
+    void showDesktopLyric()
+  }
   void getPosition().then((position) => {
     handlePlay(position * 1000)
   })

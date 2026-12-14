@@ -26,6 +26,8 @@ export interface TVRemoteEvent {
 
 export const exitApp = UtilsModule.exitApp
 
+export const restartApp = UtilsModule.restartApp
+
 export const getSupportedAbis = UtilsModule.getSupportedAbis
 
 export const installApk = (filePath: string, fileProviderAuthority: string) => UtilsModule.installApk(filePath, fileProviderAuthority)

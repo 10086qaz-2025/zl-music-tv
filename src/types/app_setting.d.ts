@@ -52,9 +52,9 @@ declare global {
       'tv.fullscreenLyricSize': 'compact' | 'standard' | 'large' | 'xlarge' | 'huge'
 
       /**
-       * TV 界面整体字号缩放：'' 表示自动跟随屏幕（默认），其余为 80%~160% 手动倍率
+       * TV 界面整体缩放：'' 表示自动跟随屏幕（默认），其余为 80%~200% 手动倍率
        */
-      'tv.uiScale': '' | '0.8' | '0.9' | '1' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '1.6'
+      'tv.uiScale': '' | '0.8' | '0.85' | '0.9' | '0.95' | '1' | '1.05' | '1.1' | '1.15' | '1.2' | '1.25' | '1.3' | '1.35' | '1.4' | '1.45' | '1.5' | '1.55' | '1.6' | '1.7' | '1.8' | '1.9' | '2.0'
 
       /**
        * TV 按 Home 切后台是否继续播放
@@ -290,6 +290,56 @@ declare global {
        * 是否启用蓝牙完整歌词
        */
       'player.isShowBluetoothFullLyric': boolean
+
+      /**
+       * v1.9.48 内置音效：均衡器开关
+       */
+      'audioEffect.equalizer.enabled': boolean
+
+      /**
+       * v1.9.48 内置音效：均衡器各频段增益（单位毫分贝 mB，长度随设备频段数变化，典型 ±1500）
+       */
+      'audioEffect.equalizer.levels': number[]
+
+      /**
+       * v1.9.48 内置音效：低音增强开关
+       */
+      'audioEffect.bassBoost.enabled': boolean
+
+      /**
+       * v1.9.48 内置音效：低音增强强度 0~1000
+       */
+      'audioEffect.bassBoost.strength': number
+
+      /**
+       * v1.9.48 内置音效：虚拟环绕开关
+       */
+      'audioEffect.virtualizer.enabled': boolean
+
+      /**
+       * v1.9.48 内置音效：虚拟环绕强度 0~1000
+       */
+      'audioEffect.virtualizer.strength': number
+
+      /**
+       * v1.9.48 内置音效：混响开关
+       */
+      'audioEffect.reverb.enabled': boolean
+
+      /**
+       * v1.9.48 内置音效：混响预设（0=关、2=房间、5=大厅、6=板）
+       */
+      'audioEffect.reverb.preset': number
+
+      /**
+       * v1.9.48 内置音效：响度增益开关
+       */
+      'audioEffect.loudness.enabled': boolean
+
+      /**
+       * v1.9.48 内置音效：响度增益 0~1000（单位毫分贝 mB）
+       */
+      'audioEffect.loudness.gain': number
 
       /**
        * 播放详情页-是否缩放当前播放的歌词行

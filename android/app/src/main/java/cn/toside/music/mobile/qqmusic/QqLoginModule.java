@@ -25,6 +25,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableArray;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,6 +51,11 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
   private WebView webView;
   private Promise pendingPromise;
   private Runnable pollTask;
+  // 通用登录参数（openLoginEx 传入；openLogin 走 QQ 音乐默认值）
+  private String[] cookieUrls = { "https://y.qq.com" };
+  private String[] requiredKeys = { "qm_keyst=" };
+  private boolean requireUin = true;
+  private String tipText = "登录 QQ 音乐账号，成功后会自动返回（点右上角登录）";
 
   public QqLoginModule(ReactApplicationContext context) {
     super(context);
@@ -63,6 +69,40 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void openLogin(String startUrl, Promise promise) {
+    String[] urls = {
+        "https://y.qq.com",
+        "https://.qq.com",
+        "https://graph.qq.com",
+        "https://music.qq.com",
+    };
+    String[] required = { "qm_keyst=", "qqmusic_key=", "skey=" };
+    openLoginInternal(startUrl, urls, required, "登录 QQ 音乐账号，成功后会自动返回（点右上角登录）",
+        true, promise);
+  }
+
+  /**
+   * 通用网页登录（v1.9.42 起用于网易云等其它音源）：
+   * 传 cookie 采集域、必须命中的 cookie 名，轮询拿到就回传整段 cookie。
+   *
+   * @param startUrl      打开的登录页
+   * @param cookieUrls    CookieManager.getCookie 要采的域（https://music.163.com 这类）
+   * @param requiredKeys  任一出现在 cookie 里即视为登录成功（如 MUSIC_U=）
+   * @param tipText       顶部提示文案
+   * @param requireUin    是否还要求 cookie 里带数字 uin（QQ 音乐需要，其它站点传 false）
+   */
+  @ReactMethod
+  public void openLoginEx(String startUrl, ReadableArray cookieUrls, ReadableArray requiredKeys,
+      String tipText, boolean requireUin, Promise promise) {
+    String[] urls = new String[cookieUrls == null ? 0 : cookieUrls.size()];
+    for (int i = 0; i < urls.length; i++) urls[i] = cookieUrls.getString(i);
+    String[] required = new String[requiredKeys == null ? 0 : requiredKeys.size()];
+    for (int i = 0; i < required.length; i++) required[i] = requiredKeys.getString(i);
+    openLoginInternal(startUrl, urls, required,
+        TextUtils.isEmpty(tipText) ? "登录后会自动返回" : tipText, requireUin, promise);
+  }
+
+  private void openLoginInternal(String startUrl, String[] cookieUrls, String[] requiredKeys,
+      String tipText, boolean requireUin, Promise promise) {
     final Activity activity = getCurrentActivity();
     if (activity == null) {
       promise.reject("no_activity", "当前没有可用界面");
@@ -73,6 +113,10 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
       return;
     }
     pendingPromise = promise;
+    this.cookieUrls = cookieUrls;
+    this.requiredKeys = requiredKeys;
+    this.requireUin = requireUin;
+    this.tipText = tipText;
     final String url = TextUtils.isEmpty(startUrl) ? DEFAULT_URL : startUrl;
 
     activity.runOnUiThread(() -> {
@@ -99,7 +143,7 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
     root.setBackgroundColor(Color.WHITE);
 
     TextView tip = new TextView(activity);
-    tip.setText("登录 QQ 音乐账号，成功后会自动返回（点右上角登录）");
+    tip.setText(tipText);
     tip.setTextSize(13);
     tip.setTextColor(Color.parseColor("#333333"));
     tip.setGravity(Gravity.CENTER_VERTICAL);
@@ -174,12 +218,9 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
   private String collectCookies() {
     CookieManager cm = CookieManager.getInstance();
     StringBuilder sb = new StringBuilder();
-    String[] urls = {
-        "https://y.qq.com",
-        "https://.qq.com",
-        "https://graph.qq.com",
-        "https://music.qq.com",
-    };
+    String[] urls = cookieUrls == null || cookieUrls.length == 0
+        ? new String[] { "https://y.qq.com" }
+        : cookieUrls;
     for (String u : urls) {
       String c = cm.getCookie(u);
       if (TextUtils.isEmpty(c)) continue;
@@ -189,13 +230,17 @@ public class QqLoginModule extends ReactContextBaseJavaModule {
     return sb.toString();
   }
 
-  private static boolean isUsable(String cookie) {
+  private boolean isUsable(String cookie) {
     if (TextUtils.isEmpty(cookie)) return false;
-    Matcher m = UIN_RX.matcher(cookie);
-    if (!m.find()) return false;
-    return cookie.contains("qm_keyst=")
-        || cookie.contains("qqmusic_key=")
-        || cookie.contains("skey=");
+    if (requireUin) {
+      Matcher m = UIN_RX.matcher(cookie);
+      if (!m.find()) return false;
+    }
+    if (requiredKeys == null || requiredKeys.length == 0) return true;
+    for (String key : requiredKeys) {
+      if (key != null && !key.isEmpty() && cookie.contains(key)) return true;
+    }
+    return false;
   }
 
   private void closeDialog() {

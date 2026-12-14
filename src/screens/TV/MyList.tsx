@@ -9,9 +9,10 @@ import type Focusable from '@/components/TV/Focusable'
 import { tvColors, tvSize, tvTokens } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
 import { useMyList } from '@/store/list/hook'
-import { getListMusics, setTempList } from '@/core/list'
+import { getListMusics, removeUserList, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { showTVDialog } from '@/components/TV/TVDialog'
+import { showTVToast } from '@/components/TV/TVToast'
 import { getPicUrl } from '@/core/music/online'
 import { getTVUserListCovers, resolvePlaylistCover, saveTVUserListCover, subscribeTVUserListCovers } from '@/core/tvListCovers'
 import { debugLog } from '@/utils/nativeModules/utils'
@@ -306,7 +307,37 @@ function TVMyList({
     }
   }
 
-  // 长按菜单：播放整单 / 打开 / 改名（原先长按直接跳改名，改成菜单后两个入口都在）
+  // 删除歌单（v1.9.42）：二次确认后调 removeUserList，列表由 mylistUpdated 事件自动刷新
+  const handleDeleteList = (list: LX.List.UserListInfo) => {
+    const count = songCounts[list.id] ?? 0
+    showTVDialog({
+      title: `删除歌单「${list.name}」`,
+      message: count
+        ? `这张歌单里有 ${count} 首歌，删除后本地歌曲记录一并清除，无法撤销。`
+        : '这是空歌单，删除后无法撤销。',
+      buttons: [
+        {
+          label: '确认删除',
+          tone: 'danger',
+          autoFocus: true,
+          onPress: () => {
+            void removeUserList([list.id])
+              .then(() => { showTVToast(`已删除「${list.name}」`, { tone: 'success' }) })
+              .catch((e: unknown) => {
+                showTVDialog({
+                  title: '删除失败',
+                  message: e instanceof Error ? e.message : '未知错误',
+                  buttons: [{ label: '知道了', tone: 'primary' }],
+                })
+              })
+          },
+        },
+        { label: '取消', tone: 'dark' },
+      ],
+    })
+  }
+
+  // 长按菜单：播放整单 / 打开 / 改名 / 删除
   const showSonglistMenu = (list: LX.List.UserListInfo) => {
     showTVDialog({
       title: list.name,
@@ -315,6 +346,7 @@ function TVMyList({
         { label: '▶ 直接播放整单', tone: 'primary', autoFocus: true, onPress: () => { void handlePlayListAll(list) } },
         { label: '打开歌单', tone: 'dark', onPress: () => { openMySonglist(list) } },
         { label: '改名', tone: 'dark', onPress: () => { handleManageSonglistLogged(list) } },
+        { label: '删除歌单', tone: 'danger', onPress: () => { handleDeleteList(list) } },
         { label: '取消', tone: 'dark', fullWidth: true },
       ],
     })
@@ -344,7 +376,7 @@ function TVMyList({
         <TVText variant="pageTitle">{tvText.mySonglists}</TVText>
         <TVText variant="body" color={palette.subtext} style={styles.subtitle}>{hasLists ? `${userSonglists.length} ${tvText.songlist}` : tvText.emptyMySonglists}</TVText>
         <TVText variant="caption" color={palette.dimText} style={styles.hint}>{tvText.myListHint}</TVText>
-        <TVText variant="caption" color={palette.dimText} style={styles.hint}>歌单的新建 / 导入 / 删除 / 改名请在手机页操作：设置 → 手机扫码导入</TVText>
+        <TVText variant="caption" color={palette.dimText} style={styles.hint}>歌单的新建 / 导入请在手机页操作：设置 → 手机扫码导入；改名与删除可长按本页歌单完成</TVText>
       </View>
       {/* TVGlassPanel 只透传 style/accent、不接受 onLayout，量不到面板在【滚动内容坐标系】里的 y；
           这里外套一层透明 View 专门取这个 y，作为 revealCardRow 的坐标基准 */}

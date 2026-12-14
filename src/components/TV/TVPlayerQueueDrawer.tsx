@@ -22,6 +22,9 @@ interface Props {
   onSaveAll: () => void
   onClearAll: () => void
   onClose: () => void
+  /** 当前队列来自 QQ 音乐歌单时可手动同步（v1.9.47） */
+  canSync?: boolean
+  onSync?: () => void
 }
 
 type FocusZone = 'actions' | 'list'
@@ -49,6 +52,8 @@ const TVPlayerQueueDrawer = ({
   onSaveAll,
   onClearAll,
   onClose,
+  canSync = false,
+  onSync,
 }: Props) => {
   const palette = useTVTheme()
   const [zone, setZone] = useState<FocusZone>('list')
@@ -323,6 +328,16 @@ const TVPlayerQueueDrawer = ({
 
         {hasItems ? (
           <View style={styles.actionRow}>
+            {canSync && onSync ? (
+              <Pressable
+                onPress={onSync}
+                style={[styles.actionBtn, { backgroundColor: palette.subtleBg, borderColor: palette.line }]}
+              >
+                <Text style={[styles.actionText, { color: palette.text }]} numberOfLines={1}>
+                  同步此歌单
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={onSaveAll}
               style={[

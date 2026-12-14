@@ -221,8 +221,9 @@ public class Lyric extends LyricPlayer {
 
   public void pauseLyric() {
     pause();
-    if (!isRunPlayer) return;
-    handleGetCurrentLyric(-1);
+    // v1.9.48：暂停时保持当前歌词行继续显示，不再清空。
+    // 之前这里 handleGetCurrentLyric(-1) 会把文字清空，导致「暂停后歌词消失、
+    // 但透明悬浮窗还在，能点到却看不见」的误触。
   }
 
   public void lockLyric() {

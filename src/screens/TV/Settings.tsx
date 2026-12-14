@@ -1,13 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { Image, Pressable, ScrollView, Text, View, findNodeHandle, type TextStyle, type ViewStyle } from 'react-native'
+import { Image, Linking, Pressable, ScrollView, Text, View, findNodeHandle, type TextStyle, type ViewStyle } from 'react-native'
 import TVAppleScaffold from '@/components/TV/TVAppleScaffold'
 import TVTopTabs from '@/components/TV/TVTopTabs'
 import TVText from '@/components/TV/TVText'
 import TVGlassPanel from '@/components/TV/TVGlassPanel'
 import TVSourceManagerModal, { type TVSourceManagerItem } from '@/components/TV/TVSourceManagerModal'
-import TVQqMusicModal from '@/components/TV/TVQqMusicModal'
+import TVOnlinePlaylistModal from '@/components/TV/TVOnlinePlaylistModal'
+import TVDesktopLyricModal from '@/components/TV/TVDesktopLyricModal'
+import TVSoundEffectModal from '@/components/TV/TVSoundEffectModal'
 import { TV_UI_SCALE_OPTIONS, getTVUiScaleLabel } from '@/theme/tvUiScale'
 import { getQqCookie, isCookieUsable, parseUin } from '@/core/qqMusic'
+import { getWyCookie, isWyCookieUsable } from '@/core/wyMusic'
+import { getKwCookie, isKwCookieUsable } from '@/core/kwMusic'
+import { getKgCookie, isKgCookieUsable } from '@/core/kgMusic'
 import { showTVDialog, isTVDialogVisible, type TVDialogButtonConfig } from '@/components/TV/TVDialog'
 import { showTVToast } from '@/components/TV/TVToast'
 import Focusable from '@/components/TV/Focusable'
@@ -19,7 +24,7 @@ import { useStatus, useUserApiList } from '@/store/userApi/hook'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { resolveFallbackApiSource, setApiSource } from '@/core/apiSource'
 import { updateSetting } from '@/core/common'
-import { debugLog, generateQRCodeBase64, onTVRemoteEvent } from '@/utils/nativeModules/utils'
+import { debugLog, generateQRCodeBase64, onTVRemoteEvent, restartApp } from '@/utils/nativeModules/utils'
 import { removeUserApi, setUserApiAllowShowUpdateAlert } from '@/core/userApi'
 import { confirmDialog } from '@/utils/tools'
 import { startTvLanSession, stopTvLanSession, subscribeTvLanSession } from '@/core/tvLan'
@@ -133,7 +138,13 @@ function TVSettings({
   const updateRowFocus = useTVFocusRef()
   const [sourceModalVisible, setSourceModalVisible] = useState(false)
   const [qqModalVisible, setQqModalVisible] = useState(false)
-  const [qqUin, setQqUin] = useState('')
+  const [lyricModalVisible, setLyricModalVisible] = useState(false)
+  const [soundEffectModalVisible, setSoundEffectModalVisible] = useState(false)
+  const desktopLyricOn = useSettingValue('desktopLyric.enable')
+  const lyricRowFocus = useTVFocusRef()
+  const soundEffectRowFocus = useTVFocusRef()
+  const [onlineAccounts, setOnlineAccounts] = useState('')
+  const [onlineLoggedCount, setOnlineLoggedCount] = useState(0)
   const qqRowFocus = useTVFocusRef()
   const fontRowFocus = useTVFocusRef()
   const uiScale = useSettingValue('tv.uiScale')
@@ -166,12 +177,18 @@ function TVSettings({
     } catch { /* ignore */ }
   }, [])
 
-  // QQ 音乐登录态：设置页入口副标题用（只在拿到 / 退出登录后刷新）
+  // 在线歌单入口副标题：汇总四个平台的登录态
   const refreshQqState = useCallback(async() => {
     try {
-      const saved = await getQqCookie()
+      const [qq, wy, kw, kg] = await Promise.all([getQqCookie(), getWyCookie(), getKwCookie(), getKgCookie()])
       if (!mountedRef.current) return
-      setQqUin(isCookieUsable(saved) ? parseUin(saved) : '')
+      const parts: string[] = []
+      if (isCookieUsable(qq)) parts.push(parseUin(qq) ? `QQ ${parseUin(qq)}` : 'QQ音乐')
+      if (isWyCookieUsable(wy)) parts.push('网易云')
+      if (isKwCookieUsable(kw)) parts.push('酷我')
+      if (isKgCookieUsable(kg)) parts.push('酷狗')
+      setOnlineAccounts(parts.join(' · '))
+      setOnlineLoggedCount(parts.length)
     } catch { /* ignore */ }
   }, [])
 
@@ -287,7 +304,7 @@ function TVSettings({
   }, [updateProgressText, updateStatus])
 
   // 视口感知最小滚动：小屏或文案展开时保证「整张卡片（标题 + 说明 + 右侧胶囊）」一起完整入屏，杜绝裁切
-  const revealSettingRow = useCallback((rowKey: 'source' | 'quality' | 'qq' | 'lan' | 'cache' | 'font' | 'update') => {
+  const revealSettingRow = useCallback((rowKey: 'source' | 'quality' | 'qq' | 'lyric' | 'soundEffect' | 'lan' | 'cache' | 'font' | 'update') => {
     const scroller = scrollRef.current
     if (!scroller) return
     if (rowKey === 'source') {
@@ -741,11 +758,11 @@ function TVSettings({
       ],
     })
   }
-  // 界面字号（v1.9.37）：在 tvMetrics 分辨率自适应之上再乘一个手动倍率，只缩放文字、实时生效
+  // 界面缩放（v1.9.48）：文字改完立即生效；布局（按钮/卡片/间距/圆角）启动时并入 tvMetrics，需重启完整生效
   const showUiScalePicker = () => {
     showTVDialog({
-      title: '界面字号',
-      message: `当前：${getTVUiScaleLabel(uiScale)}\n只放大/缩小文字（标题、列表、说明），布局仍按屏幕分辨率自动适配，选完立即生效。车机离得远建议 130%~160%；手机横屏显示不全可试 80%~90%。`,
+      title: '界面缩放',
+      message: `当前：${getTVUiScaleLabel(uiScale)}\n文字改完立即生效；按钮、卡片、间距等布局会在重启 App 后按新比例完整放大/缩小。车机离得远建议 130%~160%。`,
       buttons: [
         ...TV_UI_SCALE_OPTIONS.map(o => ({
           label: (uiScale === o.id ? '● ' : '') + o.label,
@@ -753,9 +770,10 @@ function TVSettings({
           autoFocus: uiScale === o.id,
           onPress: () => {
             updateSetting({ 'tv.uiScale': o.id })
-            showTVToast(`界面字号已设为 ${o.label}`, { tone: 'success' })
+            showTVToast(`界面缩放已设为 ${o.label}（布局重启后生效）`, { tone: 'success' })
           },
         })),
+        { label: '重启应用（让布局立即生效）', tone: 'primary', fullWidth: true, onPress: () => { restartApp() } },
         { label: '取消', tone: 'dark', fullWidth: true },
       ],
     })
@@ -816,6 +834,25 @@ function TVSettings({
         caption: 'kaosZL / ZL_Musicos',
       },
       buttons: [{ label: tvText.knowIt, tone: 'primary', autoFocus: true }],
+    })
+  }
+
+  /** v1.9.48：长按跳浏览器——音源管理跳项目主页看脚本/说明 */
+  const openGitHubInBrowser = () => {
+    Linking.openURL(GITHUB_PROJECT_URL).catch(() => {
+      showTVToast('打开浏览器失败，请手动访问 GitHub 项目主页')
+    })
+  }
+
+  /** v1.9.48：长按跳浏览器——手机互联直接打开局域网管理页，免扫码 */
+  const handleOpenLanUrlInBrowser = () => {
+    const url = tvLanSession.url || qrUrl
+    if (!url) {
+      showTVToast('请先按 OK 打开手机互联，再长按跳转浏览器')
+      return
+    }
+    Linking.openURL(url).catch(() => {
+      showTVToast('打开浏览器失败，请手动扫码访问')
     })
   }
 
@@ -921,6 +958,8 @@ function TVSettings({
   const sourceRowHandle = sourceRowFocus.getNodeHandle() ?? undefined
   const qualityRowHandle = qualityRowFocus.getNodeHandle() ?? undefined
   const qqRowHandle = qqRowFocus.getNodeHandle() ?? undefined
+  const lyricRowHandle = lyricRowFocus.getNodeHandle() ?? undefined
+  const soundEffectRowHandle = soundEffectRowFocus.getNodeHandle() ?? undefined
   const lanRowHandle = lanRowFocus.getNodeHandle() ?? undefined
   const cacheRowHandle = cacheRowFocus.getNodeHandle() ?? undefined
   const fontRowHandle = fontRowFocus.getNodeHandle() ?? undefined
@@ -943,7 +982,7 @@ function TVSettings({
       >
         <View style={styles.header}>
           <TVText variant="pageTitle" style={styles.title}>{tvText.settings}</TVText>
-          <TVText variant="body" color={palette.subtext} style={styles.subtitle}>音源管理、QQ 歌单、音质、手机互联、界面字号、缓存与更新 · 按 OK 立即操作</TVText>
+          <TVText variant="body" color={palette.subtext} style={styles.subtitle}>音源管理、在线歌单、桌面歌词、音质、手机互联、界面字号、缓存与更新 · 按 OK 立即操作</TVText>
         </View>
 
         <View onLayout={event => { panelTopRef.current = event.nativeEvent.layout.y }}>
@@ -961,6 +1000,7 @@ function TVSettings({
                   hasTVPreferredFocus={!embedded && !openedForUpdate}
                   onTVFocusChange={focused => { if (focused) revealSettingRow('source') }}
                   onPress={() => { setSourceModalVisible(true) }}
+                  onLongPress={openGitHubInBrowser}
                   nextFocusUp={getActiveTabHandle() ?? undefined}
                   nextFocusDown={qualityRowHandle}
                   nextFocusLeft={sourceRowHandle}
@@ -1064,13 +1104,13 @@ function TVSettings({
                   style={[
                     styles.row,
                     { backgroundColor: palette.cardBg, borderColor: palette.border },
-                    qqUin ? { backgroundColor: palette.accentBg, borderColor: palette.accentBorder } : null,
+                    onlineLoggedCount > 0 ? { backgroundColor: palette.accentBg, borderColor: palette.accentBorder } : null,
                   ]}
                   focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
                   onTVFocusChange={focused => { if (focused) revealSettingRow('qq') }}
                   onPress={() => { setQqModalVisible(true) }}
                   nextFocusUp={qualityRowHandle}
-                  nextFocusDown={lanRowHandle}
+                  nextFocusDown={lyricRowHandle}
                   nextFocusLeft={qqRowHandle}
                   nextFocusRight={qqRowHandle}
                 >
@@ -1078,12 +1118,12 @@ function TVSettings({
                     <>
                       <View style={styles.rowBody}>
                         <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
-                          QQ音乐歌单
+                          在线歌单
                         </TVText>
                         <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
-                          {qqUin
-                            ? `已登录 QQ ${qqUin} · 按 OK 浏览/导入自己账号里的歌单`
-                            : '登录 QQ 音乐后，一键把账号里的歌单导入「我的列表」'}
+                          {onlineAccounts
+                            ? `已登录 ${onlineAccounts} · 按 OK 浏览/导入账号歌单`
+                            : 'QQ音乐 / 网易云 / 酷我 / 酷狗 · 登录后一键导入账号歌单'}
                         </TVText>
                       </View>
                       <View
@@ -1102,7 +1142,107 @@ function TVSettings({
                           ]}
                           numberOfLines={1}
                         >
-                          {qqUin ? '管理歌单 ›' : '登录 / 导入 ›'}
+                          {onlineLoggedCount > 0 ? '管理歌单 ›' : '登录 / 导入 ›'}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+                </Focusable>
+              </View>
+
+              <View onLayout={event => { rowBoxRef.current.lyric = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
+                <Focusable
+                  ref={lyricRowFocus.ref as any}
+                  style={[
+                    styles.row,
+                    { backgroundColor: palette.cardBg, borderColor: palette.border },
+                    desktopLyricOn ? { backgroundColor: palette.accentBg, borderColor: palette.accentBorder } : null,
+                  ]}
+                  focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
+                  onTVFocusChange={focused => { if (focused) revealSettingRow('lyric') }}
+                  onPress={() => { setLyricModalVisible(true) }}
+                  nextFocusUp={qqRowHandle}
+                  nextFocusDown={soundEffectRowHandle}
+                  nextFocusLeft={lyricRowHandle}
+                  nextFocusRight={lyricRowHandle}
+                >
+                  {focused => (
+                    <>
+                      <View style={styles.rowBody}>
+                        <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
+                          桌面歌词
+                        </TVText>
+                        <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
+                          {desktopLyricOn
+                            ? '已开启 · 歌词浮在导航之上 · 按 OK 调字号 / 行数 / 位置'
+                            : '车机导航时也能看歌词：悬浮窗形式盖在其它应用上'}
+                        </TVText>
+                      </View>
+                      <View
+                        style={[
+                          styles.actionPill,
+                          focused
+                            ? { backgroundColor: palette.focusSurfacePillBg, borderColor: palette.focusSurfacePillBorder }
+                            : (desktopLyricOn
+                                ? { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }
+                                : { backgroundColor: palette.pillBg, borderColor: palette.border }),
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.actionPillText,
+                            { color: focused ? palette.focusSurfacePillText : palette.accentText },
+                            focused ? styles.actionPillTextBold : null,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {desktopLyricOn ? '已开启 ›' : '去开启 ›'}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+                </Focusable>
+              </View>
+
+              <View onLayout={event => { rowBoxRef.current.soundEffect = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
+                <Focusable
+                  ref={soundEffectRowFocus.ref as any}
+                  style={[styles.row, { backgroundColor: palette.cardBg, borderColor: palette.border }]}
+                  focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
+                  onTVFocusChange={focused => { if (focused) revealSettingRow('soundEffect') }}
+                  onPress={() => { setSoundEffectModalVisible(true) }}
+                  nextFocusUp={lyricRowHandle}
+                  nextFocusDown={lanRowHandle}
+                  nextFocusLeft={soundEffectRowHandle}
+                  nextFocusRight={soundEffectRowHandle}
+                >
+                  {focused => (
+                    <>
+                      <View style={styles.rowBody}>
+                        <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
+                          音效
+                        </TVText>
+                        <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
+                          均衡器 · 低音增强 · 虚拟环绕 · 按 OK 调节
+                        </TVText>
+                      </View>
+                      <View
+                        style={[
+                          styles.actionPill,
+                          focused
+                            ? { backgroundColor: palette.focusSurfacePillBg, borderColor: palette.focusSurfacePillBorder }
+                            : { backgroundColor: palette.pillBg, borderColor: palette.border },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.actionPillText,
+                            { color: focused ? palette.focusSurfacePillText : palette.accentText },
+                            focused ? styles.actionPillTextBold : null,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          去调节 ›
                         </Text>
                       </View>
                     </>
@@ -1124,8 +1264,8 @@ function TVSettings({
                     if (lanRunning) handleCloseLanImport()
                     else void handleOpenLanImport()
                   }}
-                  onLongPress={tvLanSession.running ? handleStopLanSession : undefined}
-                  nextFocusUp={qqRowHandle}
+                  onLongPress={tvLanSession.running ? handleOpenLanUrlInBrowser : undefined}
+                  nextFocusUp={soundEffectRowHandle}
                   nextFocusDown={cacheRowHandle ?? updateRowHandle}
                   nextFocusLeft={lanRowHandle}
                   nextFocusRight={lanRowHandle}
@@ -1245,10 +1385,10 @@ function TVSettings({
                     <>
                       <View style={styles.rowBody}>
                         <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
-                          界面字号
+                          界面缩放
                         </TVText>
                         <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
-                          80%~160% 手动倍率 · 自动档按屏幕分辨率适配 · 只缩放文字，选完立即生效
+                          80%~200% 手动倍率 · 文字立即生效 · 布局重启后完整生效
                         </TVText>
                       </View>
                       <View
@@ -1364,7 +1504,33 @@ function TVSettings({
         onClose={handleCloseSourceModal}
       />
 
-      <TVQqMusicModal
+      <TVDesktopLyricModal
+        visible={lyricModalVisible}
+        componentId={componentId}
+        onClose={() => {
+          setLyricModalVisible(false)
+          requestAnimationFrame(() => {
+            if (mountedRef.current && isActiveTVFocusScope(componentId)) {
+              void focusTVTargetByRef(lyricRowFocus.ref.current as FocusNode)
+            }
+          })
+        }}
+      />
+
+      <TVSoundEffectModal
+        visible={soundEffectModalVisible}
+        componentId={componentId}
+        onClose={() => {
+          setSoundEffectModalVisible(false)
+          requestAnimationFrame(() => {
+            if (mountedRef.current && isActiveTVFocusScope(componentId)) {
+              void focusTVTargetByRef(soundEffectRowFocus.ref.current as FocusNode)
+            }
+          })
+        }}
+      />
+
+      <TVOnlinePlaylistModal
         visible={qqModalVisible}
         componentId={componentId}
         onChanged={() => { void refreshQqState() }}
@@ -1388,7 +1554,7 @@ function TVSettings({
           </View>
           <TVText variant="body" color="#F7F8FB" style={styles.qrOverlayHint}>手机扫码打开页面，可导入音源/歌单、新建歌单、配置数据同步或远程搜歌</TVText>
           <TVText variant="caption" color="rgba(247,248,251,0.72)" style={styles.qrUrlText} numberOfLines={2}>{qrUrl}</TVText>
-          <TVText variant="caption" color={tvColors.warn} style={styles.qrOverlayHint}>⚠ 手机与电视需同一局域网 · 按 OK / 返回键或轻点屏幕收起二维码（手机页保持连接，断开请到设置页长按手机互联）</TVText>
+          <TVText variant="caption" color={tvColors.warn} style={styles.qrOverlayHint}>⚠ 手机与电视需同一局域网 · 按 OK / 返回键或轻点屏幕收起二维码（设置页长按「手机互联」可在浏览器直接打开本页；断开连接请在二维码页面长按 OK）</TVText>
         </Pressable>
       ) : null}
     </>

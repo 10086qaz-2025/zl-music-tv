@@ -26,6 +26,7 @@ import { normalizeSearchHistory } from '@/core/tvSearchHistoryLogic'
 import { TV_PRESET_USER_API_CANDIDATES } from '@/config/tvPresetUserApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { httpFetch } from '@/utils/request'
+import { saveQqCookie } from '@/core/qqMusic'
 
 /**
  * TV 局域网手机互联会话（v1.9.25 全局单例化）。
@@ -339,6 +340,16 @@ const handleLanEvent = async(action: string, payload: string) => {
         data: [{ name: info.name, id, source: info.source, sourceListId: info.sourceListId, list: songs }],
       }
       void pushLanSonglistExport(JSON.stringify({ ok: true, id, name: info.name, payload: JSON.stringify(lxData) }))
+    } else if (action === 'qq-cookie') {
+      // 手机扫码页粘贴 QQ 音乐 Cookie，绕开车机 WebView 无法网页登录的问题
+      const data = JSON.parse(payload || '{}') as { cookie?: string }
+      const cookie = typeof data.cookie === 'string' ? data.cookie.trim() : ''
+      if (!cookie) {
+        showLanResult('QQ 音乐', '粘贴的 Cookie 为空')
+        return
+      }
+      await saveQqCookie(cookie)
+      showLanResult('QQ 音乐', 'Cookie 已保存，回到设备「QQ音乐歌单」即可导入账号歌单')
     }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : '手机操作失败'

@@ -331,9 +331,15 @@ public class LyricPlayer {
   }
 
   public void setLyric(String lyric, ArrayList<String> extendedLyrics) {
+    // v1.9.49：歌词正文与翻译/罗马音均未变化时跳过重载。
+    // 之前切后台/暂停等状态恢复会再次 setLyric 同内容，走到 init→onSetLyric→handleGetCurrentLyric(-1)，
+    // 把桌面歌词当前行清空，表现为「暂停+切后台歌词消失」。
+    boolean unchanged = lyric != null && lyric.equals(this.lyric)
+      && extendedLyrics != null && extendedLyrics.equals(this.extendedLyrics);
     if (isPlay) pause();
     this.lyric = lyric;
     this.extendedLyrics = extendedLyrics;
+    if (unchanged) return;
     init();
   }
 

@@ -51,7 +51,20 @@ jobs:
       - name: Bundle JS (重新编译，覆盖仓库里的旧 bundle)
         run: npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
 
-      - name: Build release APK (minify + debug签名，体积减半)
+      # 可选：配了签名密钥 secrets 时才恢复自有 keystore（zl-release.jks），
+      # 保证 CI 产物与本地/车机已装包同签名，可直接覆盖安装。
+      # 没配 secrets 时回退 debug 签名，并且下面的「发版/写 manifest」会整体跳过，
+      # 避免把 debug 签名的包推到 Release 让旧设备装不上。
+      - name: Restore signing keystore (optional)
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_PROPERTIES_B64: ${{ secrets.SIGNING_PROPERTIES_B64 }}
+        if: env.SIGNING_KEYSTORE_B64 != '' && env.SIGNING_PROPERTIES_B64 != ''
+        run: |
+          echo "$SIGNING_KEYSTORE_B64" | base64 -d > android/app/zl-release.jks
+          echo "$SIGNING_PROPERTIES_B64" | base64 -d > android/keystore.properties
+
+      - name: Build release APK (minify；有 secrets 用自有签名，否则 debug 签名)
         run: |
           cd android
           chmod +x gradlew
@@ -68,7 +81,7 @@ jobs:
       # Release 由网关侧提前建好（带完整更新说明）；这里只负责传 APK 资产，
       # 彻底摆脱「本机下载 artifact 必截断」的问题（09-19 实证）。
       - name: Publish versioned APKs (master)
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && secrets.SIGNING_KEYSTORE_B64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -95,7 +108,7 @@ jobs:
       # 旧版本 App 的「检查更新」读这个清单；下载链接带国内可达镜像前缀。
       # [skip ci] 防止这次回写再触发一轮构建。
       - name: Refresh tv-version.json manifest (master)
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && secrets.SIGNING_KEYSTORE_B64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

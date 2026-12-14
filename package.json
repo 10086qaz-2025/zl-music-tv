@@ -1,7 +1,7 @@
 {
   "name": "zl-music",
-  "version": "1.9.41",
-  "versionCode": 284,
+  "version": "1.9.49",
+  "versionCode": 292,
   "private": true,
   "scripts": {
     "bundle-android": "react-native bundle --platform android --dev true --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res",
@@ -29,7 +29,8 @@
     "publish": "node publish",
     "sc": "react-native start --reset-cache",
     "build:theme": "node src/theme/themes/createThemes.js",
-    "test": "node scripts/run-tests.mjs"
+    "test": "node scripts/run-tests.mjs",
+    "postinstall": "node scripts/patch-track-player.cjs"
   },
   "engines": {
     "node": ">= 18",
@@ -97,6 +98,7 @@
     "eslint-config-standard-with-typescript": "^43.0.1",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "patch-package": "^8.0.1",
     "typescript": "^5.9.3"
   },
   "overrides": {

@@ -62,8 +62,10 @@ export const usePlayerControlDeck = ({
   useEffect(() => { callbacksRef.current = { onTogglePlay, onPrev, onNext, onStepFullscreenLyricSize } })
   const isFullscreenLyricAtMaxRef = useRef(isFullscreenLyricAtMax)
   isFullscreenLyricAtMaxRef.current = isFullscreenLyricAtMax
-  // ── 控制栏显隐（v1.9.24 老板拍板）：不自动隐藏——呼出后常驻，按返回键收起 ──
-  const [controlsVisible, setControlsVisible] = useState(false)
+  // ── 控制栏显隐（v1.9.44 车机触屏）：默认直接可见——
+  // 车机没有遥控器，进入播放页就要看到「暂停/上一首/下一首」触屏按钮；
+  // 遥控器场景仍可用返回键收起。全屏歌词期间由 Player.tsx 单独隐藏 dock。
+  const [controlsVisible, setControlsVisible] = useState(true)
   const [hideKey, setHideKey] = useState(0)
   const controlFocusCountRef = useRef(0)
   const controlFocusTimeRef = useRef(0)

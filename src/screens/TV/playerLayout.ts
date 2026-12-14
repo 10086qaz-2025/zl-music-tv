@@ -25,8 +25,17 @@ export interface PlayerLayout {
   lyricTextNear: { fontSize: number, lineHeight: number }
   lyricTextFar: { fontSize: number, lineHeight: number }
   translation: { fontSize: number }
-  dockOverlay: { left: number, right: number, top: number, bottom: number }
-  dockControls: { right: number, top: number }
+  dockOverlay: { left: number, right: number, bottom: number }
+  dockControls: {
+    position: 'relative'
+    right: number
+    top: number
+    marginTop: number
+    flexDirection: 'row'
+    alignItems: 'center'
+    justifyContent: 'center'
+    gap: number
+  }
   controlSmall: number
   controlPrimary: number
   backdropBlur: number
@@ -37,9 +46,13 @@ export interface PlayerLayout {
 
 export const buildPlayerLayout = (screenWidth: number, screenHeight: number, metrics: PlayerLayoutMetrics): PlayerLayout => {
   const rawScale = Math.min(screenWidth / 1144, screenHeight / 644)
-  const scale = Math.max(0.92, Math.min(rawScale, metrics.scale * (1.22 / 1.2)))
-  const offsetX = (screenWidth - 1144 * scale) / 2
-  const offsetY = (screenHeight - 644 * scale) / 2
+  // v1.9.47：原来硬保底 0.92，在 1008×465 这类小横屏车机上会把 1144×644 的版式放大到
+  // 1052×592 —— 超出屏幕，offset 变负数，封面被上/左裁掉、歌名被底栏压住（用户截图现象）。
+  // 下限降到 0.5，让版式真正装得进屏幕。
+  const scale = Math.max(0.5, Math.min(rawScale, metrics.scale * (1.22 / 1.2)))
+  // 居中偏移可能为负（超宽/超高的窄屏），一律夹到 0，保证内容从屏幕左上开始而不是被裁
+  const offsetX = Math.max(0, (screenWidth - 1144 * scale) / 2)
+  const offsetY = Math.max(0, (screenHeight - 644 * scale) / 2)
   const s = (value: number) => Math.round(value * scale)
   const coverSize = s(312)
 
@@ -119,12 +132,21 @@ export const buildPlayerLayout = (screenWidth: number, screenHeight: number, met
     dockOverlay: {
       left: offsetX + s(48),
       right: offsetX + s(48),
-      top: offsetY + s(538),
+      // 车机触屏版（v1.9.46）：不再用 top 硬钉在 538，改为贴底自适应高度。
+      // 原来 dock 内容高度约 100dp，而 top=538 只留 107dp，控制按钮被 overflow 裁掉，
+      // 用户看到的就是"播放页没控制栏"。
       bottom: 0,
     },
     dockControls: {
-      right: s(80),
-      top: -s(26),
+      // 原来 position:absolute + top:-26 会把按钮顶出容器；改成正常流式一行居中
+      position: 'relative',
+      right: 0,
+      top: 0,
+      marginTop: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Math.max(10, s(16)),
     },
     controlSmall: Math.max(34, s(42)),
     controlPrimary: Math.max(42, s(52)),

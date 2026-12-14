@@ -1091,6 +1091,17 @@
 
     <div class="card">
       <div class="card-head">
+        <h2 class="card-title">QQ 音乐账号（登录用）</h2>
+        <button class="text-btn soft" type="button" onclick="openQqLogin()">打开 y.qq.com 登录</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px">设备网页登录打不开时，点上方按钮在浏览器登录 y.qq.com，登录后复制整段 Cookie 粘贴到这里，设备即可读取你账号下的 QQ 歌单。</p>
+      <textarea id="qqCookie" class="field code" placeholder="粘贴 Cookie（需包含 uin 与 qm_keyst / qqmusic_key / skey）" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn" type="button" onclick="doSubmitQqCookie()">发送 Cookie 到设备</button>
+      <p id="qqCookieMsg" class="msg"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2 class="card-title">歌单管理</h2>
         <button class="text-btn soft" type="button" onclick="loadSonglists()">刷新歌单</button>
       </div>
@@ -1661,6 +1672,42 @@ async function doImportSonglist() {
   } catch (e) {
     setConnState(false, '未连接到电视')
     showSonglistMsg('网络错误，请重试', true)
+  }
+}
+
+// ===== QQ 音乐 Cookie =====
+function openQqLogin() {
+  window.open('https://y.qq.com/', '_blank')
+}
+
+async function doSubmitQqCookie() {
+  const cookie = document.getElementById('qqCookie').value.trim()
+  const msgEl = document.getElementById('qqCookieMsg')
+  if (!cookie) {
+    msgEl.textContent = '请先粘贴 Cookie'
+    msgEl.className = 'msg err'
+    return
+  }
+  try {
+    const r = await fetch(apiUrl('/api/qq-cookie'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ cookie })
+    })
+    checkRespAuth(r)
+    const d = await r.json()
+    if (d && d.ok) {
+      msgEl.textContent = '已发送，电视正在保存 Cookie'
+      msgEl.className = 'msg'
+      showToast('Cookie 已发送到电视')
+    } else {
+      msgEl.textContent = (d && d.message) || '发送失败'
+      msgEl.className = 'msg err'
+    }
+  } catch (e) {
+    setConnState(false, '未连接到电视')
+    msgEl.textContent = '网络错误，请重试'
+    msgEl.className = 'msg err'
   }
 }
 

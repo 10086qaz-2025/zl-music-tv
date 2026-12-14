@@ -30,6 +30,9 @@ export {
   onLyricLinePlay,
 } from '@/utils/nativeModules/lyricDesktop'
 
+let desktopLyricVisible = false
+export const isDesktopLyricVisible = () => desktopLyricVisible
+
 export const showDesktopLyric = async() => {
   const setting = settingState.setting
   await showDesktopLyricView({
@@ -61,10 +64,12 @@ export const showDesktopLyric = async() => {
       void play(position * 1000)
     })
   }
+  desktopLyricVisible = true
 }
 
 export const hideDesktopLyric = async() => {
-  return hideDesktopLyricView()
+  await hideDesktopLyricView()
+  desktopLyricVisible = false
 }
 
 export const playDesktopLyric = play

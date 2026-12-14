@@ -45,5 +45,12 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['theme.id'] = setting.themeId
   }
 
+  // v1.9.48+：桌面歌词宽度改为「按歌词文字实测宽自适应，宽度值仅作最大上限」。
+  // 旧值（35% 等）是固定窄窗，会让长歌词在窄窗内被强行折成两行；迁到 90% 上限后，
+  // 实际宽度由自适应逻辑决定：短歌词窄窗（行程大）、长歌词放宽（尽量一行显示）。
+  if (typeof setting['desktopLyric.width'] === 'number' && setting['desktopLyric.width'] < 90) {
+    setting['desktopLyric.width'] = 90
+  }
+
   return setting
 }
