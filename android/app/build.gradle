@@ -127,7 +127,7 @@ android {
         abi {
             reset()
             enable enableSeparateBuildPerCPUArchitecture
-            universalApk true  // If true, also generate a universal APK
+            universalApk project.hasProperty('zlUniversalApk') ? project.property('zlUniversalApk').toBoolean() : true  // If true, also generate a universal APK
             include (*reactNativeArchitectures())
         }
     }

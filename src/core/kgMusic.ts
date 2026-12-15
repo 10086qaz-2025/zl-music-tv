@@ -13,6 +13,7 @@ import { getData, saveData, removeData } from '@/plugins/storage'
 import { createList } from './list'
 import syncSourceList from './syncSourceList'
 import listState from '@/store/list/state'
+import { debugLog } from '@/utils/nativeModules/utils'
 
 const KG_COOKIE_KEY = 'kg_music_cookie'
 
@@ -47,8 +48,14 @@ const parseKgAccount = (cookie: string): { userId: string, token: string } => {
   if (!m) return { userId: '', token: '' }
   let raw = m[1]
   try { raw = decodeURIComponent(raw) } catch { /* 原样解析 */ }
-  const uid = /UserID[:=]?(\d+)/i.exec(raw)?.[1] ?? /KugouID[:=]?(\d+)/i.exec(raw)?.[1] ?? ''
-  const token = /Token[:=]?([0-9a-zA-Z]+)/i.exec(raw)?.[1] ?? ''
+  const uid = /UserID[:=]?(\d+)/i.exec(raw)?.[1]
+    ?? /KugouID[:=]?(\d+)/i.exec(raw)?.[1]
+    ?? /(?:^|[&;])(?:userid|uid)[:=](\d+)/i.exec(raw)?.[1]
+    ?? ''
+  const token = /Token[:=]?([0-9a-zA-Z]+)/i.exec(raw)?.[1]
+    ?? /(?:^|[&;])(?:token|verify|p2pkey)[:=]([0-9a-zA-Z]+)/i.exec(raw)?.[1]
+    ?? ''
+  debugLog(`[酷狗] parseKgAccount uid=${uid} token=${token ? '有' : '无'}`)
   return { userId: uid, token }
 }
 
@@ -79,9 +86,11 @@ export const fetchKgPlaylists = async(cookie: string): Promise<KgPlaylistInfo[]>
   const json = await requestJson(url, cookie)
   const info = json?.data?.info
   if (!Array.isArray(info)) {
+    debugLog(`[酷狗] user/playlist 返回异常: ${JSON.stringify(json).slice(0, 300)}`)
     if (json?.errcode && json.errcode != 0) throw new Error('接口返回错误码 ' + json.errcode + '，Cookie 可能已失效')
     throw new Error('没有解析到歌单，请稍后重试')
   }
+  if (!info.length) debugLog(`[酷狗] user/playlist 返回空列表: ${JSON.stringify(json).slice(0, 300)}`)
   return info
     .filter((item: any) => item && (item.listid || item.global_collection_id))
     .map((item: any) => {

@@ -4,6 +4,8 @@ import { createList, overwriteListMusics } from './list'
 import syncSourceList from './syncSourceList'
 import listState from '@/store/list/state'
 import txSongList from '@/utils/musicSdk/tx/songList'
+import { toNewMusicInfo } from '@/utils'
+import { debugLog } from '@/utils/nativeModules/utils'
 
 const QQ_COOKIE_KEY = 'qq_music_cookie'
 const QQ_AUTO_SYNC_KEY = 'qq_music_last_auto_sync'
@@ -150,27 +152,54 @@ export const fetchPlaylists = async(cookie: string): Promise<QqPlaylistInfo[]> =
     if (isLike) name = '我喜欢'
     out.push({ id, name, count: pickNum(item, ['song_cnt', 'songnum', 'song_count']), dirid, isLike })
   }
-  // 老接口 disslist 通常不含 dirid=201 的「我喜欢」收藏夹，用主页接口补上
+  // 老接口 disslist 通常不含 dirid=201 的「我喜欢」收藏夹，用专门接口补上（失败静默跳过）
   if (!out.some(item => item.isLike)) {
-    try {
-      const profileUrl = 'https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg'
-        + '?cid=205360838&userid=' + encodeURIComponent(uin)
-        + '&reqfrom=1&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
-      const profileBody = await requestTextWithReferer(profileUrl, cookie, 'https://y.qq.com/portal/profile.html')
-      const pj = JSON.parse(profileBody)
-      const mymusic = pj?.data?.mymusic
-      if (Array.isArray(mymusic)) {
-        const fav = mymusic.find((m: any) => Number(m?.dirid ?? m?.dir_id ?? 0) === 201) ?? mymusic[0]
-        const likeId = fav ? pickStr(fav, ['id', 'tid', 'dissid']) : ''
-        if (likeId) {
-          out.unshift({ id: likeId, name: '我喜欢', count: pickNum(fav, ['num0', 'song_cnt', 'songnum', 'song_count']), dirid: 201, isLike: true })
-        }
-      }
-    } catch {
-      // 主页接口拿不到「我喜欢」就静默跳过，不影响其它歌单
-    }
+    const like = await fetchFavoritePlaylistId(cookie, uin)
+    if (like) out.unshift(like)
   }
   return out
+}
+
+/** 拿「我喜欢」收藏夹的 id（dirid=201）：先走专门接口，失败退回主页接口。 */
+const fetchFavoritePlaylistId = async(cookie: string, uin: string): Promise<QqPlaylistInfo | null> => {
+  // 专门接口：直接返回「我喜欢」收藏夹的 map(=tid)/mapmid
+  try {
+    const favUrl = 'https://c.y.qq.com/splcloud/fcgi-bin/fcg_musiclist_getmyfav.fcg'
+      + '?dirid=201&dirinfo=1&g_tk=' + getGtk(cookie)
+      + '&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+    const favBody = await requestTextWithReferer(favUrl, cookie, 'https://y.qq.com/n/yqq/playlist')
+    const fj = JSON.parse(favBody)
+    if (Number(fj?.code ?? 0) === 0) {
+      const likeId = pickStr(fj, ['map', 'id', 'tid', 'dissid'])
+      if (likeId) {
+        debugLog(`[QQ歌单] 从 fcg_musiclist_getmyfav 取到「我喜欢」 tid=${likeId}`)
+        return { id: likeId, name: '我喜欢', count: 0, dirid: 201, isLike: true }
+      }
+    }
+    debugLog(`[QQ歌单] fcg_musiclist_getmyfav 返回异常 code=${fj?.code}`)
+  } catch (e) {
+    debugLog(`[QQ歌单] fcg_musiclist_getmyfav 失败: ${(e as Error)?.message ?? e}`)
+  }
+  // 兜底：主页接口 data.mymusic[0]（字段 id=我喜欢 tid、num0=歌曲数）
+  try {
+    const profileUrl = 'https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg'
+      + '?cid=205360838&userid=' + encodeURIComponent(uin)
+      + '&reqfrom=1&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+    const profileBody = await requestTextWithReferer(profileUrl, cookie, 'https://y.qq.com/portal/profile.html')
+    const pj = JSON.parse(profileBody)
+    const mymusic = pj?.data?.mymusic
+    if (Array.isArray(mymusic)) {
+      const fav = mymusic.find((m: any) => Number(m?.dirid ?? m?.dir_id ?? 0) === 201) ?? mymusic[0]
+      const likeId = fav ? pickStr(fav, ['id', 'tid', 'dissid']) : ''
+      if (likeId) {
+        debugLog(`[QQ歌单] 从 profile 取到「我喜欢」 tid=${likeId}`)
+        return { id: likeId, name: '我喜欢', count: pickNum(fav, ['num0', 'song_cnt', 'songnum', 'song_count']), dirid: 201, isLike: true }
+      }
+    }
+  } catch (e) {
+    debugLog(`[QQ歌单] profile 取「我喜欢」失败: ${(e as Error)?.message ?? e}`)
+  }
+  return null
 }
 
 export const listIdOfQqPlaylist = (dissid: string) => `userlist_qq_${dissid}`
@@ -209,7 +238,10 @@ const fetchLikeSongs = async(cookie: string, disstid: string): Promise<LX.Music.
     const cd = json?.cdlist?.[0] ?? json?.data?.cdlist?.[0]
     const songlist = cd?.songlist
     if (!Array.isArray(songlist) || !songlist.length) break
-    all.push(...(txSongList.filterListDetail(songlist) as LX.Music.MusicInfoOnline[]))
+    // filterListDetail 返回的是旧版歌曲结构，必须经 toNewMusicInfo 转成新版 MusicInfo，
+    // 否则写进列表会导致播放器/启动读取到坏数据（切歌失败、退出重进黑屏）
+    const parsed = txSongList.filterListDetail(songlist) as any[]
+    all.push(...parsed.map(m => toNewMusicInfo(m) as LX.Music.MusicInfoOnline))
     if (songlist.length < pageSize) break
   }
   return all

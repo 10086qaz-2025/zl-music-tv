@@ -486,6 +486,8 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
             scrollRowIntoView(0, items.length)
           } else {
             zoneRef.current = 'footer'
+            footerIdxRef.current = 0
+            setFooterIdx(0)
             setZone('footer')
           }
           return
@@ -497,6 +499,8 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
             scrollRowIntoView(rowIdxRef.current, items.length)
           } else {
             zoneRef.current = 'footer'
+            footerIdxRef.current = 0
+            setFooterIdx(0)
             setZone('footer')
           }
         }

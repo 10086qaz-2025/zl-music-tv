@@ -16,6 +16,7 @@ import { getData, saveData, removeData } from '@/plugins/storage'
 import { createList } from './list'
 import syncSourceList from './syncSourceList'
 import listState from '@/store/list/state'
+import { debugLog } from '@/utils/nativeModules/utils'
 
 const WY_COOKIE_KEY = 'wy_music_cookie'
 
@@ -66,7 +67,10 @@ const requestJson = async(url: string, cookie: string): Promise<any> => {
 export const fetchWyUid = async(cookie: string): Promise<string> => {
   const json = await requestJson('https://music.163.com/api/nuser/account/get', cookie)
   const uid = json?.account?.id ?? json?.profile?.userId
-  if (!uid) throw new Error('Cookie 可能已失效：没有取到账号 id，请重新登录网易云')
+  if (!uid) {
+    debugLog(`[网易云] /api/nuser/account/get 没取到 uid，响应: ${JSON.stringify(json).slice(0, 300)}`)
+    throw new Error('Cookie 可能已失效：没有取到账号 id，请重新登录网易云')
+  }
   return String(uid)
 }
 
@@ -78,10 +82,14 @@ export const fetchWyPlaylists = async(cookie: string): Promise<WyPlaylistInfo[]>
   const json = await requestJson(url, cookie)
   const list = json?.playlist
   if (!Array.isArray(list)) {
+    debugLog(`[网易云] /api/user/playlist 返回异常: ${JSON.stringify(json).slice(0, 300)}`)
     if (json?.code && json.code != 200 && json.code != 0) {
       throw new Error('接口返回错误码 ' + json.code + '，Cookie 可能已失效')
     }
     throw new Error('没有解析到歌单，请稍后重试')
+  }
+  if (!list.length) {
+    debugLog(`[网易云] /api/user/playlist 返回空列表，响应: ${JSON.stringify(json).slice(0, 300)}`)
   }
   return list
     .filter((item: any) => item && (item.id || item.creator?.userId))
