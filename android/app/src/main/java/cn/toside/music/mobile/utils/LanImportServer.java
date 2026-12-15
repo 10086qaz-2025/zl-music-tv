@@ -365,6 +365,21 @@ public class LanImportServer extends NanoHTTPD {
         notify("qq-cookie", payload);
         return json("{\"ok\":true,\"message\":\"已提交\"}");
       }
+      if ("/api/wy-cookie".equals(uri)) {
+        // 手机粘贴网易云 Cookie（关键字段 MUSIC_U）
+        notify("wy-cookie", payload);
+        return json("{\"ok\":true,\"message\":\"已提交\"}");
+      }
+      if ("/api/kw-cookie".equals(uri)) {
+        // 手机粘贴酷我 Cookie（关键字段 kw_token）
+        notify("kw-cookie", payload);
+        return json("{\"ok\":true,\"message\":\"已提交\"}");
+      }
+      if ("/api/kg-cookie".equals(uri)) {
+        // 手机粘贴酷狗 Cookie（关键字段 KuGoo）
+        notify("kg-cookie", payload);
+        return json("{\"ok\":true,\"message\":\"已提交\"}");
+      }
     }
     return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not Found");
   }

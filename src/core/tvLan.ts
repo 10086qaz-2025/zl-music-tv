@@ -27,6 +27,9 @@ import { TV_PRESET_USER_API_CANDIDATES } from '@/config/tvPresetUserApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { httpFetch } from '@/utils/request'
 import { saveQqCookie } from '@/core/qqMusic'
+import { saveWyCookie } from '@/core/wyMusic'
+import { saveKwCookie } from '@/core/kwMusic'
+import { saveKgCookie } from '@/core/kgMusic'
 
 /**
  * TV 局域网手机互联会话（v1.9.25 全局单例化）。
@@ -350,6 +353,33 @@ const handleLanEvent = async(action: string, payload: string) => {
       }
       await saveQqCookie(cookie)
       showLanResult('QQ 音乐', 'Cookie 已保存，回到设备「QQ音乐歌单」即可导入账号歌单')
+    } else if (action === 'wy-cookie') {
+      const data = JSON.parse(payload || '{}') as { cookie?: string }
+      const cookie = typeof data.cookie === 'string' ? data.cookie.trim() : ''
+      if (!cookie) {
+        showLanResult('网易云', '粘贴的 Cookie 为空')
+        return
+      }
+      await saveWyCookie(cookie)
+      showLanResult('网易云', 'Cookie 已保存，回到设备「网易云歌单」即可导入账号歌单')
+    } else if (action === 'kw-cookie') {
+      const data = JSON.parse(payload || '{}') as { cookie?: string }
+      const cookie = typeof data.cookie === 'string' ? data.cookie.trim() : ''
+      if (!cookie) {
+        showLanResult('酷我', '粘贴的 Cookie 为空')
+        return
+      }
+      await saveKwCookie(cookie)
+      showLanResult('酷我', 'Cookie 已保存，回到设备「酷我歌单」即可导入账号歌单')
+    } else if (action === 'kg-cookie') {
+      const data = JSON.parse(payload || '{}') as { cookie?: string }
+      const cookie = typeof data.cookie === 'string' ? data.cookie.trim() : ''
+      if (!cookie) {
+        showLanResult('酷狗', '粘贴的 Cookie 为空')
+        return
+      }
+      await saveKgCookie(cookie)
+      showLanResult('酷狗', 'Cookie 已保存，回到设备「酷狗歌单」即可导入账号歌单')
     }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : '手机操作失败'
