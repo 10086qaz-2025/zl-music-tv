@@ -9,7 +9,7 @@
  *     + 深墨黑加粗文字，告别浅色界面贴黑补丁的违和感。
  */
 
-export type TVThemeMode = 'dark' | 'light' | 'system'
+export type TVThemeMode = 'dark' | 'light' | 'system' | 'auto' | 'headlight'
 export type TVThemeModeSetting = '' | TVThemeMode
 
 export interface TVThemeModeOption {
@@ -20,25 +20,41 @@ export interface TVThemeModeOption {
 export const TV_THEME_MODE_OPTIONS: TVThemeModeOption[] = [
   { id: 'dark', label: '深色' },
   { id: 'light', label: '浅色' },
-  { id: 'system', label: '根据系统' },
+  { id: 'system', label: '跟随系统' },
+  { id: 'auto', label: '按时间' },
+  { id: 'headlight', label: '跟随大灯' },
 ]
 
-/** 将持久化配置规范化为三态模式，无缝兼容升级前仅写过 tv.playerLightTheme 的老用户 */
+/** 按时间自动切换的白天起止小时（6–18 点浅色，其余深色） */
+export const AUTO_DAY_START_HOUR = 6
+export const AUTO_DAY_END_HOUR = 18
+
+/** 将持久化配置规范化为五态模式，无缝兼容升级前仅写过 tv.playerLightTheme 的老用户 */
 export const normalizeTVThemeMode = (
   rawMode?: string | null,
   legacyLightTheme = false,
 ): TVThemeMode => {
-  if (rawMode === 'dark' || rawMode === 'light' || rawMode === 'system') return rawMode
+  if (rawMode === 'dark' || rawMode === 'light' || rawMode === 'system' || rawMode === 'auto' || rawMode === 'headlight') return rawMode
   return legacyLightTheme ? 'light' : 'dark'
 }
 
-/** 结合系统颜色方案解析当前实际生效的外观（dark | light） */
+/** 结合系统颜色方案与当前小时解析实际生效的外观（dark | light） */
 export const resolveEffectiveTVTheme = (
   mode: TVThemeMode,
   systemScheme?: 'light' | 'dark' | null,
+  hour?: number,
+  headlightScheme?: 'day' | 'night' | null,
 ): 'light' | 'dark' => {
   if (mode === 'light') return 'light'
   if (mode === 'dark') return 'dark'
+  if (mode === 'auto') {
+    const h = hour == null ? new Date().getHours() : hour
+    return h >= AUTO_DAY_START_HOUR && h < AUTO_DAY_END_HOUR ? 'light' : 'dark'
+  }
+  if (mode === 'headlight') {
+    // 默认深色：冷启动还没收到大灯广播前不闪浅色
+    return headlightScheme === 'day' ? 'light' : 'dark'
+  }
   return systemScheme === 'light' ? 'light' : 'dark'
 }
 

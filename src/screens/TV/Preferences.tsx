@@ -193,8 +193,8 @@ function TVPreferences({
   const itemRefs = useRef<FocusRefMap>({})
   const itemRefCallbacks = useRef<Record<string, (node: FocusNode) => void>>({})
   const notifiedNodes = useRef<FocusRefMap>({})
-  const themePillRefs = useRef<Record<TVThemeMode, FocusNode>>({ dark: null, light: null, system: null })
-  const notifiedThemePills = useRef<Record<TVThemeMode, FocusNode>>({ dark: null, light: null, system: null })
+  const themePillRefs = useRef<Record<TVThemeMode, FocusNode>>({ dark: null, light: null, system: null, auto: null, headlight: null })
+  const notifiedThemePills = useRef<Record<TVThemeMode, FocusNode>>({ dark: null, light: null, system: null, auto: null, headlight: null })
   const startupPillRefs = useRef<Record<TVStartupTab, FocusNode>>({
     home: null,
     new: null,
@@ -434,7 +434,11 @@ function TVPreferences({
   const firstRowDownHandle = getThemePillHandle(themeMode) ?? getThemePillHandle('dark') ?? undefined
   const activeSystemHint = themeMode === 'system'
     ? ` · 当前跟随系统：${palette.isLight ? '浅色' : '深色'}`
-    : ''
+    : themeMode === 'auto'
+      ? ` · 当前按时间：${palette.isLight ? '浅色' : '深色'}（6–18点浅色）`
+      : themeMode === 'headlight'
+        ? ` · 当前跟随大灯：${palette.isLight ? '浅色' : '深色'}（需 Tasker 转发大灯广播）`
+        : ''
 
   const contentBody = (
     <ScrollView

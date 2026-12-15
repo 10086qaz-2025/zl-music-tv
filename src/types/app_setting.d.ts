@@ -37,9 +37,9 @@ declare global {
       'tv.playerLightTheme': boolean
 
       /**
-       * TV 全局外观主题模式：'' 表示未显式设置（沿用旧版 tv.playerLightTheme），支持 dark / light / system
+       * TV 全局外观主题模式：'' 表示未显式设置（沿用旧版 tv.playerLightTheme），支持 dark / light / system / auto / headlight
        */
-      'tv.themeMode': '' | 'dark' | 'light' | 'system'
+      'tv.themeMode': '' | 'dark' | 'light' | 'system' | 'auto' | 'headlight'
 
       /**
        * TV 播放页是否显示歌手后的音源标识

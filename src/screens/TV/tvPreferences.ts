@@ -118,7 +118,7 @@ export const TV_PREFERENCE_GROUPS: TVPreferenceGroup[] = [
         key: 'tv.themeMode',
         kind: 'themeMode',
         title: '全局界面主题',
-        desc: '控制整个软件（含开机动画、首页、音乐馆、歌单、搜索、设置与播放页）的外观模式，支持深色、浅色或跟随系统自动切换',
+        desc: '控制整个软件（含开机动画、首页、音乐馆、歌单、搜索、设置与播放页）的外观模式，支持深色、浅色、跟随系统、按时间自动切换，或跟随大灯（需 Tasker 转发大灯广播）',
       },
       {
         key: 'tv.fullscreenLyricSize',

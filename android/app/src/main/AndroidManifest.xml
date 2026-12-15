@@ -119,6 +119,15 @@
         </intent-filter>
       </service>
 
+      <!-- 大灯 / 昼夜模式广播接收：Tasker 监听 CAN 大灯状态后发送显式广播，ZL 跟随大灯切深浅色 -->
+      <receiver
+        android:name=".utils.DayNightReceiver"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="cn.toside.music.mobile.zl.action.DAY_NIGHT_CHANGE" />
+        </intent-filter>
+      </receiver>
+
       <!-- Define a FileProvider for API24+ -->
       <!-- note this is the authority name used by other modules like rn-fetch-blob, easy to have conflicts -->
       <provider

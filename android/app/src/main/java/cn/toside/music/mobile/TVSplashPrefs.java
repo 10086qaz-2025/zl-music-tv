@@ -38,6 +38,8 @@ public final class TVSplashPrefs {
    * - "light" -> 浅色
    * - "dark" -> 深色
    * - "system" -> 跟随系统 Configuration.UI_MODE_NIGHT_MASK
+   * - "auto" -> 按时间（6–18 点浅色）
+   * - "headlight" -> 跟随大灯，冷启动默认深色（收到大灯广播后 JS 再切换）
    * - ""（未设置新键）-> 兼容旧版 legacyLight 布尔开关（默认深色）
    */
   public static boolean resolveIsLightTheme(Context context) {
@@ -49,6 +51,13 @@ public final class TVSplashPrefs {
     if ("system".equals(mode)) {
       int nightModeFlags = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
       return nightModeFlags == Configuration.UI_MODE_NIGHT_NO;
+    }
+    if ("auto".equals(mode)) {
+      int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+      return hour >= 6 && hour < 18;
+    }
+    if ("headlight".equals(mode)) {
+      return false;
     }
     return prefs.getBoolean(KEY_LEGACY_LIGHT, false);
   }

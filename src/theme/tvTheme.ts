@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
 import { useSystemColorScheme } from './systemColorScheme'
+import { useDayNightScheme } from './dayNightScheme'
 import {
   getTVPalette,
   normalizeTVThemeMode,
@@ -32,6 +34,19 @@ export const useTVThemeMode = (): TVThemeMode => {
 export const useTVTheme = (): TVPalette => {
   const mode = useTVThemeMode()
   const systemScheme = useSystemColorScheme()
-  const effective = resolveEffectiveTVTheme(mode, systemScheme)
+  const dayNightScheme = useDayNightScheme()
+  // 「按时间」模式需要当前小时，每分钟刷新一次即可在 6:00/18:00 边界自动切换深浅色
+  const [hour, setHour] = useState(() => new Date().getHours())
+  useEffect(() => {
+    if (mode !== 'auto') return
+    const timer = setInterval(() => {
+      setHour(prev => {
+        const h = new Date().getHours()
+        return prev === h ? prev : h
+      })
+    }, 60 * 1000)
+    return () => clearInterval(timer)
+  }, [mode])
+  const effective = resolveEffectiveTVTheme(mode, systemScheme, hour, dayNightScheme)
   return getTVPalette(effective === 'light')
 }

@@ -14,6 +14,7 @@ public class UtilsEvent {
   public static final String LAN_SOURCE_EVENT = "lan-source-event";
   public static final String IME_EXIT_EVENT = "ime-exit";
   public static final String SYSTEM_COLOR_SCHEME_CHANGED = "system-color-scheme-changed";
+  public static final String DAY_NIGHT_CHANGED = "day-night-changed";
 
   private static ReactApplicationContext sharedReactContext;
 
@@ -72,5 +73,16 @@ public class UtilsEvent {
     sharedReactContext
       .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
       .emit(SYSTEM_COLOR_SCHEME_CHANGED, params);
+  }
+
+  public static void sendDayNightChanged(String mode) {
+    if (sharedReactContext == null || !sharedReactContext.hasActiveCatalystInstance()) return;
+
+    WritableMap params = Arguments.createMap();
+    params.putString("mode", mode == null ? "day" : mode);
+
+    sharedReactContext
+      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+      .emit(DAY_NIGHT_CHANGED, params);
   }
 }
