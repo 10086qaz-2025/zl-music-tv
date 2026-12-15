@@ -1,20 +1,20 @@
 {
-  "version": "1.9.54",
-  "tagName": "v1.9.54",
-  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.54",
-  "body": "## ZL-Musicos v1.9.54 (build 297)\n\n### 本轮更新\n- 扫码 API：车机未连 WiFi/热点时不再弹「启动失败」，改为打开引导提示并可一键重试，连上热点即可生成二维码\n- 在线歌单弹窗新增「粘贴 Cookie」手动登录入口（QQ/网易云/酷我/酷狗通用），可手动粘贴整段 Cookie 登录\n- 沿用 v1.9.53：局域网 API 支持网易云/酷我/酷狗 Cookie 导入\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |\n| universal | 全架构通用 |",
+  "version": "1.9.55",
+  "tagName": "v1.9.55",
+  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.55",
+  "body": "## ZL-Musicos v1.9.55 (build 298)\n\n### 本轮更新\n- 设置页「手机互联」长按直接跳浏览器打开局域网管理页，免扫码；服务未启动时自动启动，扫码打不开也能用浏览器兜底\n- 未连 WiFi/热点时统一弹「未检测到网络 + 重试」引导\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |\n| universal | 全架构通用 |",
   "assets": [
     {
       "abi": "armeabi-v7a",
-      "name": "ZL-Musicos-v1.9.54-armeabi-v7a.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.54/ZL-Musicos-v1.9.54-armeabi-v7a.apk",
-      "size": 16081171
+      "name": "ZL-Musicos-v1.9.55-armeabi-v7a.apk",
+      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.55/ZL-Musicos-v1.9.55-armeabi-v7a.apk",
+      "size": 16081705
     },
     {
       "abi": "universal",
-      "name": "ZL-Musicos-v1.9.54-universal.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.54/ZL-Musicos-v1.9.54-universal.apk",
-      "size": 32026805
+      "name": "ZL-Musicos-v1.9.55-universal.apk",
+      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.55/ZL-Musicos-v1.9.55-universal.apk",
+      "size": 32027330
     }
   ]
 }
