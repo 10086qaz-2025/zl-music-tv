@@ -1,20 +1,14 @@
 {
-  "version": "1.9.56",
-  "tagName": "v1.9.56",
-  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.56",
-  "body": "## ZL-Musicos v1.9.56 (build 299)\n\n### 本轮更新\n- 修复：QQ 在线歌单列表缺少「我喜欢」歌单，现已自动识别并置顶显示，可一键导入/同步（带 Cookie 拉取，无需扫码）\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |\n| universal | 全架构通用 |",
+  "version": "1.9.57",
+  "tagName": "v1.9.57",
+  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.57",
+  "body": "## ZL-Musicos v1.9.57 (build 300)\n\n### 本轮修复\n- 修复：导入音源/歌单后播放崩溃、切歌失败、退出重进黑屏（「我喜欢」歌曲旧格式未转新版 MusicInfo 导致坏数据）\n- 修复：「我喜欢」歌单显示不稳定，改用专门接口稳定获取，失败再走 profile 兜底\n- 修复：检查更新失败（GitHub 仓库误设为私有，已恢复公开）\n- 增强：网易云/酷狗歌单获取加诊断日志、酷狗 Cookie 解析兼容更多字段\n- 修复：在线歌单底部按钮焦点进入时未归位\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |",
   "assets": [
     {
       "abi": "armeabi-v7a",
-      "name": "ZL-Musicos-v1.9.56-armeabi-v7a.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.56/ZL-Musicos-v1.9.56-armeabi-v7a.apk",
-      "size": 16084056
-    },
-    {
-      "abi": "universal",
-      "name": "ZL-Musicos-v1.9.56-universal.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.56/ZL-Musicos-v1.9.56-universal.apk",
-      "size": 32029684
+      "name": "ZL-Musicos-v1.9.57-armeabi-v7a.apk",
+      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.57/ZL-Musicos-v1.9.57-armeabi-v7a.apk",
+      "size": 16086953
     }
   ]
 }
