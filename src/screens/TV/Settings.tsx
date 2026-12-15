@@ -834,8 +834,8 @@ function TVSettings({
         ? '手机互联中 · 手机页面可正常操作 · 长按 OK 关闭互联'
         : '二维码已开启 · 等待手机扫码 · 长按 OK 关闭互联')
     : (everStopped
-        ? '互联已关闭 · 按 OK 重新打开二维码'
-        : '按 OK 打开二维码 · 手机扫码管理音源、歌单与远程搜歌')
+        ? '互联已关闭 · 按 OK 打开二维码 · 长按跳浏览器'
+        : '按 OK 打开二维码 · 长按跳浏览器 · 手机扫码管理音源、歌单与远程搜歌')
   const lanPillLabel = lanRunning
     ? '收起二维码'
     : tvLanSession.running
@@ -862,12 +862,40 @@ function TVSettings({
     })
   }
 
-  /** v1.9.48：长按跳浏览器——手机互联直接打开局域网管理页，免扫码 */
-  const handleOpenLanUrlInBrowser = () => {
-    const url = tvLanSession.url || qrUrl
+  /** v1.9.55：长按跳浏览器——手机互联直接打开局域网管理页，免扫码；
+   *  服务未启动时自动启动（扫码打不开时也可用浏览器兜底测试） */
+  const handleOpenLanUrlInBrowser = async() => {
+    let url = tvLanSession.url || qrUrl
     if (!url) {
-      showTVToast('请先按 OK 打开手机互联，再长按跳转浏览器')
-      return
+      try {
+        const session = await startTvLanSession()
+        if (session.noNetwork) {
+          showTVDialog({
+            title: '未检测到网络',
+            message: '电视当前没有可用的 WiFi/热点连接。请先让车机连上手机热点（WiFi），连上后点「重试」。',
+            buttons: [
+              {
+                label: '重试',
+                tone: 'primary',
+                onPress: () => {
+                  void stopTvLanSession().then(() => { void handleOpenLanUrlInBrowser() })
+                },
+              },
+              { label: '关闭' },
+            ],
+          })
+          return
+        }
+        url = session.url
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : ''
+        showTVDialog({
+          title: tvText.lanStartFailed,
+          message: detail ? `${tvText.lanStartFailed}：${detail}` : tvText.lanStartFailed,
+          buttons: [{ label: tvText.knowIt, tone: 'primary' }],
+        })
+        return
+      }
     }
     Linking.openURL(url).catch(() => {
       showTVToast('打开浏览器失败，请手动扫码访问')
@@ -1282,7 +1310,7 @@ function TVSettings({
                     if (lanRunning) handleCloseLanImport()
                     else void handleOpenLanImport()
                   }}
-                  onLongPress={tvLanSession.running ? handleOpenLanUrlInBrowser : undefined}
+                  onLongPress={handleOpenLanUrlInBrowser}
                   nextFocusUp={soundEffectRowHandle}
                   nextFocusDown={cacheRowHandle ?? updateRowHandle}
                   nextFocusLeft={lanRowHandle}
