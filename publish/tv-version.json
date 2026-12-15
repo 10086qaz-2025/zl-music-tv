@@ -1,20 +1,20 @@
 {
-  "version": "1.9.50",
-  "tagName": "v1.9.50",
-  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.50",
-  "body": "## ZL-Musicos v1.9.50 (build 293)\n\n### 本轮修复\n- 深浅色跟随系统：手机端跟随失效，加原生 UiModeManager 兜底 + 系统深浅色切换事件推送，选中「根据系统」后手机切深浅色可实时跟随\n- 扫码 API：局域网 IP 获取更稳，遍历网卡时跳过 4G/虚拟网卡，优先 wlan/eth 私有网段，降低「手机扫码打不开」概率\n- 沿用 v1.9.49：重启按钮 / 进度条圆点+时长 / 桌面歌词暂停切后台修复 / 更新源切换\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |\n| universal | 全架构通用（手机测试深浅色跟随建议装此包） |",
+  "version": "1.9.52",
+  "tagName": "v1.9.52",
+  "releaseUrl": "https://github.com/10086qaz-2025/zl-music-tv/releases/tag/v1.9.52",
+  "body": "## ZL-Musicos v1.9.52 (build 295)\n\n### 本轮更新\n- 全局主题扩为 5 个选项：深色 / 浅色 / 跟随系统 / 按时间（6–18点浅色）/ 跟随大灯\n- 跟随大灯：新增 DayNightReceiver 广播接收器，配合 Tasker 监听 CAN 大灯状态（BCM_PositionLightSts）后发送广播，ZL 实时切深浅色（详见 release 说明与 Tasker 配置）\n- 沿用 v1.9.50：深浅色跟随系统原生兜底 / 扫码 API 局域网 IP 兜底 / 重启按钮 / 进度条圆点+时长 / 桌面歌词暂停切后台修复\n\n### 安装包说明\n| 架构 | 适用设备 |\n|---|---|\n| armeabi-v7a | 32 位车机（吉利星瑞 E01 / Android 5.1） |\n| universal | 全架构通用（手机测试建议装此包） |",
   "assets": [
     {
       "abi": "armeabi-v7a",
-      "name": "ZL-Musicos-v1.9.50-armeabi-v7a.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.50/ZL-Musicos-v1.9.50-armeabi-v7a.apk",
-      "size": 16076221
+      "name": "ZL-Musicos-v1.9.52-armeabi-v7a.apk",
+      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.52/ZL-Musicos-v1.9.52-armeabi-v7a.apk",
+      "size": 16077862
     },
     {
       "abi": "universal",
-      "name": "ZL-Musicos-v1.9.50-universal.apk",
-      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.50/ZL-Musicos-v1.9.50-universal.apk",
-      "size": 32021847
+      "name": "ZL-Musicos-v1.9.52-universal.apk",
+      "url": "https://ghfast.top/https://github.com/10086qaz-2025/zl-music-tv/releases/download/v1.9.52/ZL-Musicos-v1.9.52-universal.apk",
+      "size": 32023484
     }
   ]
 }
