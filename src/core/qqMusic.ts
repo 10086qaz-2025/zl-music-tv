@@ -1,8 +1,9 @@
 import { NativeModules } from 'react-native'
 import { getData, saveData, removeData } from '@/plugins/storage'
-import { createList } from './list'
+import { createList, overwriteListMusics } from './list'
 import syncSourceList from './syncSourceList'
 import listState from '@/store/list/state'
+import txSongList from '@/utils/musicSdk/tx/songList'
 
 const QQ_COOKIE_KEY = 'qq_music_cookie'
 const QQ_AUTO_SYNC_KEY = 'qq_music_last_auto_sync'
@@ -13,6 +14,9 @@ export interface QqPlaylistInfo {
   id: string
   name: string
   count: number
+  /** dirid=201 表示「我喜欢」歌单（拉歌曲需要带 Cookie，走独立通道） */
+  dirid?: number
+  isLike?: boolean
 }
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
@@ -79,6 +83,20 @@ const requestText = async(url: string, cookie: string): Promise<string> => {
   return await res.text()
 }
 
+/** 指定 Referer 的请求（「我喜欢」等 profile 页接口对 Referer 敏感） */
+const requestTextWithReferer = async(url: string, cookie: string, referer: string): Promise<string> => {
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Referer: referer,
+      Origin: 'https://y.qq.com',
+      Cookie: cookie,
+      'User-Agent': UA,
+    },
+  })
+  return await res.text()
+}
+
 const pickStr = (obj: any, keys: string[]): string => {
   if (!obj) return ''
   for (const key of keys) {
@@ -99,7 +117,7 @@ const pickNum = (obj: any, keys: string[]): number => {
   return 0
 }
 
-/** 登录用户自己创建/收藏的歌单。 */
+/** 登录用户自己创建/收藏的歌单（含「我喜欢」）。 */
 export const fetchPlaylists = async(cookie: string): Promise<QqPlaylistInfo[]> => {
   const uin = parseUin(cookie)
   if (!uin) throw new Error('Cookie 里找不到 uin，请重新复制完整 Cookie')
@@ -125,9 +143,32 @@ export const fetchPlaylists = async(cookie: string): Promise<QqPlaylistInfo[]> =
     if (!item) continue
     const id = pickStr(item, ['dissid', 'tid'])
     if (!id) continue
+    const dirid = Number(item.dirid ?? item.dir_id ?? item.dirId ?? 0)
+    const isLike = dirid === 201
     let name = pickStr(item, ['dissname', 'dirname', 'diss_name', 'name', 'title'])
     if (!name) name = '歌单 ' + id
-    out.push({ id, name, count: pickNum(item, ['song_cnt', 'songnum', 'song_count']) })
+    if (isLike) name = '我喜欢'
+    out.push({ id, name, count: pickNum(item, ['song_cnt', 'songnum', 'song_count']), dirid, isLike })
+  }
+  // 老接口 disslist 通常不含 dirid=201 的「我喜欢」收藏夹，用主页接口补上
+  if (!out.some(item => item.isLike)) {
+    try {
+      const profileUrl = 'https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg'
+        + '?cid=205360838&userid=' + encodeURIComponent(uin)
+        + '&reqfrom=1&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+      const profileBody = await requestTextWithReferer(profileUrl, cookie, 'https://y.qq.com/portal/profile.html')
+      const pj = JSON.parse(profileBody)
+      const mymusic = pj?.data?.mymusic
+      if (Array.isArray(mymusic)) {
+        const fav = mymusic.find((m: any) => Number(m?.dirid ?? m?.dir_id ?? 0) === 201) ?? mymusic[0]
+        const likeId = fav ? pickStr(fav, ['id', 'tid', 'dissid']) : ''
+        if (likeId) {
+          out.unshift({ id: likeId, name: '我喜欢', count: pickNum(fav, ['num0', 'song_cnt', 'songnum', 'song_count']), dirid: 201, isLike: true })
+        }
+      }
+    } catch {
+      // 主页接口拿不到「我喜欢」就静默跳过，不影响其它歌单
+    }
   }
   return out
 }
@@ -137,6 +178,41 @@ export const listIdOfQqPlaylist = (dissid: string) => `userlist_qq_${dissid}`
 export const isPlaylistImported = (dissid: string): boolean => {
   const id = listIdOfQqPlaylist(dissid)
   return listState.userList.some(l => l.id == id)
+}
+
+/**
+ * 拉「我喜欢」全部歌曲。
+ * 「我喜欢」是登录态私有收藏夹，tx 音源的 getListDetail 不带 Cookie 拉不到，
+ * 这里用带 Cookie 的老接口分页拉取，解析复用 tx 音源的 filterListDetail。
+ */
+const fetchLikeSongs = async(cookie: string, disstid: string): Promise<LX.Music.MusicInfoOnline[]> => {
+  const uin = parseUin(cookie)
+  const gtk = getGtk(cookie)
+  const all: LX.Music.MusicInfoOnline[] = []
+  const pageSize = 200
+  for (let begin = 0; begin < 20000; begin += pageSize) {
+    const url = 'https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg'
+      + '?type=1&json=1&utf8=1&onlysong=0&new_format=1'
+      + `&song_begin=${begin}&song_num=${pageSize}&disstid=${encodeURIComponent(disstid)}`
+      + `&g_tk=${gtk}&loginUin=${uin}&hostUin=${uin}`
+      + '&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+    const body = await requestTextWithReferer(url, cookie, 'https://y.qq.com/portal/profile.html')
+    let json: any
+    try {
+      json = JSON.parse(body)
+    } catch {
+      break
+    }
+    if (json?.code && json.code != 0) {
+      throw new Error('接口返回错误码 ' + json.code + '，Cookie 可能已失效')
+    }
+    const cd = json?.cdlist?.[0] ?? json?.data?.cdlist?.[0]
+    const songlist = cd?.songlist
+    if (!Array.isArray(songlist) || !songlist.length) break
+    all.push(...(txSongList.filterListDetail(songlist) as LX.Music.MusicInfoOnline[]))
+    if (songlist.length < pageSize) break
+  }
+  return all
 }
 
 /** 新建一个在线歌单并拉取全部歌曲。 */
@@ -149,6 +225,12 @@ export const importPlaylist = async(playlist: QqPlaylistInfo): Promise<number> =
     source: 'tx',
     sourceListId: playlist.id,
   })
+  if (playlist.isLike || playlist.dirid === 201) {
+    const cookie = await getQqCookie()
+    const songs = await fetchLikeSongs(cookie, playlist.id)
+    void overwriteListMusics(id, songs)
+    return songs.length
+  }
   await syncSourceList({
     id,
     name: playlist.name,
@@ -166,6 +248,12 @@ export const importPlaylist = async(playlist: QqPlaylistInfo): Promise<number> =
  */
 export const resyncPlaylist = async(playlist: QqPlaylistInfo): Promise<number> => {
   const id = listIdOfQqPlaylist(playlist.id)
+  if (playlist.isLike || playlist.dirid === 201) {
+    const cookie = await getQqCookie()
+    const songs = await fetchLikeSongs(cookie, playlist.id)
+    void overwriteListMusics(id, songs)
+    return songs.length
+  }
   await syncSourceList({
     id,
     name: playlist.name,
