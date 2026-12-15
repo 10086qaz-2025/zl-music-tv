@@ -611,13 +611,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         return;
       }
       String ip = getLanIp();
-      if (ip == null || ip.isEmpty() || "0.0.0.0".equals(ip)) {
-        // 没有可用网络时 getLanIp 兜底返回 0.0.0.0：不拒掉的话二维码会编出一个死链接，
-        // 用户扫码毫无反应还没有任何提示
-        LanImportServer.stopServer();
-        promise.reject("LAN_SERVER_ERROR", "电视当前没有可用的网络连接，请检查 WiFi 后重试");
-        return;
-      }
+      if (ip == null || ip.isEmpty()) ip = "0.0.0.0";
+      // 不再因为「暂时没有可用局域网 IP」直接拒掉：车机可能此刻没连 WiFi/热点，
+      // 二维码页照样打开，JS 侧发现 0.0.0.0 时提示「先连 WiFi，再重试」即可，
+      // 避免用户一点扫码就弹「启动失败」，连上网后还得退出重进。
       WritableMap params = Arguments.createMap();
       params.putString("ip", ip);
       params.putInt("port", actualPort);

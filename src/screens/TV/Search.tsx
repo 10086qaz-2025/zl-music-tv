@@ -40,7 +40,7 @@ import {
 import { playList } from '@/core/player/player'
 import { clearTVSearchHistory, loadTVSearchHistory, recordTVSearchHistory, removeTVSearchHistory } from '@/core/tvSearchHistory'
 import { useSettingValue } from '@/store/setting/hook'
-import { startTvLanSession } from '@/core/tvLan'
+import { startTvLanSession, stopTvLanSession } from '@/core/tvLan'
 import { debugLog, generateQRCodeBase64, onImeExit, onTVRemoteEvent, setImePassthrough } from '@/utils/nativeModules/utils'
 import { useTVFocusRef } from '@/components/TV/useTVFocusRef'
 import { useTVFocusRefresh } from '@/components/TV/useTVFocusRefresh'
@@ -366,6 +366,23 @@ function TVSearch({
     const seq = ++qrOpenSeqRef.current
     try {
       const session = await startTvLanSession()
+      if (session.noNetwork) {
+        showTVDialog({
+          title: '未检测到网络',
+          message: '电视当前没有可用的 WiFi/热点连接。请先让车机连上手机热点（WiFi），连上后点「重试」。',
+          buttons: [
+            {
+              label: '重试',
+              tone: 'primary',
+              onPress: () => {
+                void stopTvLanSession().then(() => { void handleOpenLanSearch() })
+              },
+            },
+            { label: '关闭' },
+          ],
+        })
+        return
+      }
       const searchQrUrl = `${session.url}#search`
       const qr = await generateQRCodeBase64(searchQrUrl, 560)
       if (!mountedRef.current || seq !== qrOpenSeqRef.current || !isActiveTVFocusScope(componentId)) return

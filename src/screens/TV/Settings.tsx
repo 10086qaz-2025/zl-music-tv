@@ -528,6 +528,24 @@ function TVSettings({
       const session = await startTvLanSession()
       if (!mountedRef.current || seq !== qrOpenSeqRef.current || !isActiveTVFocusScope(componentId)) return
       setEverStopped(false)
+      if (session.noNetwork) {
+        // 车机此刻没有可用局域网 IP（没连 WiFi/热点）：不弹「启动失败」，改为引导重试
+        showTVDialog({
+          title: '未检测到网络',
+          message: '电视当前没有可用的 WiFi/热点连接。请先让车机连上手机热点（WiFi），连上后点「重试」。',
+          buttons: [
+            {
+              label: '重试',
+              tone: 'primary',
+              onPress: () => {
+                void stopTvLanSession().then(() => { void handleOpenLanImport() })
+              },
+            },
+            { label: '关闭' },
+          ],
+        })
+        return
+      }
       const qr = await generateQRCodeBase64(session.url, 560)
       if (!mountedRef.current || seq !== qrOpenSeqRef.current || !isActiveTVFocusScope(componentId)) return
       setQrUrl(session.url)

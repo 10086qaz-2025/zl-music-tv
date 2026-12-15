@@ -5,7 +5,7 @@
  * 每个平台只暴露一套相同的适配函数，UI 不关心具体接口。
  */
 import { memo, useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native'
+import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native'
 import { onTVRemoteEvent } from '@/utils/nativeModules/utils'
 import { isActiveTVFocusScope, setTVDialogActive } from './tvFocusManager'
 import { registerTVBack } from './tvBackManager'
@@ -190,6 +190,9 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
   const [tabIdx, setTabIdx] = useState(0)
   const [rowIdx, setRowIdx] = useState(0)
   const [footerIdx, setFooterIdx] = useState(0)
+  const [pasteMode, setPasteMode] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const pasteModeRef = useRef(false)
 
   const zoneRef = useRef<'tabs' | 'list' | 'footer'>('tabs')
   const tabIdxRef = useRef(0)
@@ -298,6 +301,48 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
     refresh()
   }
 
+  const handleOpenPaste = () => {
+    pasteModeRef.current = true
+    setPasteMode(true)
+    setPasteText('')
+    setStatus(`粘贴 ${ADAPTERS[platformRef.current].label} 的整段 Cookie，按输入法「完成」保存`)
+  }
+
+  const handleCancelPaste = () => {
+    pasteModeRef.current = false
+    setPasteMode(false)
+    setPasteText('')
+    const act = ADAPTERS[platformRef.current]
+    const saved = cookie
+    setStatus(act.usable(saved) ? `已登录 ${act.account(saved)}` : `未登录，点下方「网页登录」登录${act.label}`)
+  }
+
+  const handleSavePasted = async() => {
+    if (busy) return
+    const text = pasteText.trim()
+    if (!text) {
+      setStatus('请先粘贴 Cookie')
+      return
+    }
+    const act = ADAPTERS[platformRef.current]
+    if (!act.usable(text)) {
+      setStatus('Cookie 不完整，请重新粘贴整段 Cookie')
+      return
+    }
+    setBusy(true)
+    try {
+      setCookie(text)
+      await act.saveCookie(text)
+      pasteModeRef.current = false
+      setPasteMode(false)
+      await loadPlaylists(text)
+    } catch (e) {
+      setStatus('保存失败：' + tipText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleTapPlaylist = async(item: Item) => {
     if (busy) return
     const act = ADAPTERS[platformRef.current]
@@ -370,9 +415,15 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
 
   // 底部按钮
   const footerItems: FooterItem[] = []
-  footerItems.push({ key: 'login', label: cookie ? '重新登录' : '网页登录', primary: true, onPress: () => { void handleWebLogin() } })
-  if (cookie && list.length > 0) footerItems.push({ key: 'all', label: '批量处理', onPress: () => { void handleBatch() } })
-  if (cookie) footerItems.push({ key: 'logout', label: '退出登录', onPress: () => { void handleLogout() } })
+  if (pasteMode) {
+    footerItems.push({ key: 'paste-save', label: '保存', primary: true, onPress: () => { void handleSavePasted() } })
+    footerItems.push({ key: 'paste-cancel', label: '取消', onPress: () => { handleCancelPaste() } })
+  } else {
+    footerItems.push({ key: 'login', label: cookie ? '重新登录' : '网页登录', primary: true, onPress: () => { void handleWebLogin() } })
+    if (!cookie) footerItems.push({ key: 'paste', label: '粘贴Cookie', onPress: () => { handleOpenPaste() } })
+    if (cookie && list.length > 0) footerItems.push({ key: 'all', label: '批量处理', onPress: () => { void handleBatch() } })
+    if (cookie) footerItems.push({ key: 'logout', label: '退出登录', onPress: () => { void handleLogout() } })
+  }
   footerItems.push({ key: 'close', label: '关闭', onPress: () => { onCloseRef.current() } })
   footerRef.current = footerItems
 
@@ -391,6 +442,8 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
 
     const unsub = onTVRemoteEvent(({ eventType, eventKeyAction, repeatCount }) => {
       if (!isActiveTVFocusScope(componentId) || isTVDialogVisible() || isTVPactModalVisible()) return
+      // 粘贴 Cookie 输入态：方向键/OK 交给系统软键盘，不要抢焦点
+      if (pasteModeRef.current) return
       if (Date.now() - openedAtRef.current < 320) return
       if (eventKeyAction !== 0) return
       const items = listRef.current
@@ -513,6 +566,10 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
       componentId,
       handler: () => {
         if (isTVDialogVisible() || isTVPactModalVisible()) return false
+        if (pasteModeRef.current) {
+          handleCancelPaste()
+          return true
+        }
         onCloseRef.current()
         return true
       },
@@ -577,6 +634,20 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
           style={[styles.listWrap, { maxHeight: listMaxHeight }]}
           onLayout={event => { viewportHRef.current = event.nativeEvent.layout.height }}
         >
+          {pasteMode
+            ? (
+                <TextInput
+                  autoFocus
+                  multiline
+                  value={pasteText}
+                  onChangeText={setPasteText}
+                  placeholder="把整段 Cookie 粘贴到这里"
+                  placeholderTextColor={palette.dimText}
+                  style={[styles.pasteInput, { color: palette.text, backgroundColor: palette.inputBg, borderColor: palette.border }]}
+                  onSubmitEditing={() => { void handleSavePasted() }}
+                />
+              )
+            : (
           <ScrollView
             ref={scrollRef}
             showsVerticalScrollIndicator={list.length > 4}
@@ -649,6 +720,7 @@ const TVOnlinePlaylistModal = ({ visible, componentId, onClose, onChanged }: Pro
                   )
                 })}
           </ScrollView>
+            )}
         </View>
 
         <View style={styles.footer}>
@@ -745,6 +817,16 @@ const styles: Record<string, ViewStyle | TextStyle> = {
   listWrap: {
     minHeight: tvSize(140),
     marginBottom: tvSize(12),
+  },
+  pasteInput: {
+    minHeight: tvSize(140),
+    maxHeight: tvSize(220),
+    borderRadius: tvSize(16),
+    borderWidth: 2,
+    paddingHorizontal: tvSize(16),
+    paddingVertical: tvSize(12),
+    fontSize: tvFont(15),
+    textAlignVertical: 'top',
   },
   listContent: {
     gap: tvSize(10),

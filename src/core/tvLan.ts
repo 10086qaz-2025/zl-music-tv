@@ -47,9 +47,11 @@ export interface TvLanSessionState {
   url: string
   /** 手机页在本会话内打开过（页面级信号：扫码进来那一刻置位，不跟踪后续离线） */
   phoneConnected: boolean
+  /** 当前没有可用局域网 IP（车机未连 WiFi/热点）：二维码页应提示「先连 WiFi 再重试」 */
+  noNetwork: boolean
 }
 
-let sessionState: TvLanSessionState = { running: false, url: '', phoneConnected: false }
+let sessionState: TvLanSessionState = { running: false, url: '', phoneConnected: false, noNetwork: false }
 const listeners = new Set<(state: TvLanSessionState) => void>()
 const notify = () => {
   for (const listener of listeners) listener({ ...sessionState })
@@ -434,6 +436,7 @@ export const startTvLanSession = async(): Promise<TvLanSessionState> => {
     try {
       const { ip, port, token } = await startLanImportServer(9527)
       const url = `http://${ip}:${port}/?t=${encodeURIComponent(token)}`
+      const noNetwork = !ip || ip === '0.0.0.0'
       await refreshSyncHost()
       // 启动在途期间若收到 stopTvLanSession，立即回收服务器，不再挂载监听
       if (mySeq !== sessionSeq) {
@@ -444,7 +447,7 @@ export const startTvLanSession = async(): Promise<TvLanSessionState> => {
       offWatchers?.()
       offLanEvents = onLanSourceEvent(({ action, payload }) => { void handleLanEvent(action, payload) })
       watchStores()
-      sessionState = { running: true, url, phoneConnected: false }
+      sessionState = { running: true, url, phoneConnected: false, noNetwork }
       notify()
       debugLog(`手机互联会话开启: ${ip}:${port}`)
       pushSourcesSnapshot()
@@ -478,7 +481,7 @@ export const stopTvLanSession = async() => {
     debugLog(`停会话: 退订lan事件异常 ${err instanceof Error ? err.message : String(err)}`)
   }
   offLanEvents = null
-  sessionState = { running: false, url: '', phoneConnected: false }
+  sessionState = { running: false, url: '', phoneConnected: false, noNetwork: false }
   try {
     notify()
   } catch (err: unknown) {
