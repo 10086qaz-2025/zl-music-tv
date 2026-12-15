@@ -1102,6 +1102,39 @@
 
     <div class="card">
       <div class="card-head">
+        <h2 class="card-title">网易云音乐账号（登录用）</h2>
+        <button class="text-btn soft" type="button" onclick="openWyLogin()">打开 music.163.com 登录</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px">设备网页登录打不开时，点上方按钮在浏览器登录 music.163.com，登录后复制整段 Cookie 粘贴到这里，设备即可读取你账号下的网易云歌单。</p>
+      <textarea id="wyCookie" class="field code" placeholder="粘贴 Cookie（需包含 MUSIC_U，建议一并带上 __csrf）" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn" type="button" onclick="doSubmitWyCookie()">发送 Cookie 到设备</button>
+      <p id="wyCookieMsg" class="msg"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">酷我音乐账号（登录用）</h2>
+        <button class="text-btn soft" type="button" onclick="openKwLogin()">打开 kuwo.cn 登录</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px">设备网页登录打不开时，点上方按钮在浏览器登录 kuwo.cn，登录后复制整段 Cookie 粘贴到这里，设备即可读取你账号下的酷我歌单。</p>
+      <textarea id="kwCookie" class="field code" placeholder="粘贴 Cookie（需包含 kw_token，建议一并带上 uid）" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn" type="button" onclick="doSubmitKwCookie()">发送 Cookie 到设备</button>
+      <p id="kwCookieMsg" class="msg"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">酷狗音乐账号（登录用）</h2>
+        <button class="text-btn soft" type="button" onclick="openKgLogin()">打开 kugou.com 登录</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px">设备网页登录打不开时，点上方按钮在浏览器登录 kugou.com，登录后复制整段 Cookie 粘贴到这里。注：酷狗账号歌单接口对网页 Cookie 有平台限制，详见设备端提示。</p>
+      <textarea id="kgCookie" class="field code" placeholder="粘贴 Cookie（需包含 KuGoo，建议一并带上 KugooID / t / mid / dfid）" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="btn" type="button" onclick="doSubmitKgCookie()">发送 Cookie 到设备</button>
+      <p id="kgCookieMsg" class="msg"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2 class="card-title">歌单管理</h2>
         <button class="text-btn soft" type="button" onclick="loadSonglists()">刷新歌单</button>
       </div>
@@ -1710,6 +1743,46 @@ async function doSubmitQqCookie() {
     msgEl.className = 'msg err'
   }
 }
+
+// ===== 网易云 / 酷我 / 酷狗 Cookie（与 QQ 同构，推送到设备对应接口） =====
+async function submitCookie(inputId, msgId, apiPath, platformName) {
+  const cookie = document.getElementById(inputId).value.trim()
+  const msgEl = document.getElementById(msgId)
+  if (!cookie) {
+    msgEl.textContent = '请先粘贴 Cookie'
+    msgEl.className = 'msg err'
+    return
+  }
+  try {
+    const r = await fetch(apiUrl(apiPath), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ cookie })
+    })
+    checkRespAuth(r)
+    const d = await r.json()
+    if (d && d.ok) {
+      msgEl.textContent = '已发送，电视正在保存 Cookie'
+      msgEl.className = 'msg'
+      showToast(platformName + ' Cookie 已发送到电视')
+    } else {
+      msgEl.textContent = (d && d.message) || '发送失败'
+      msgEl.className = 'msg err'
+    }
+  } catch (e) {
+    setConnState(false, '未连接到电视')
+    msgEl.textContent = '网络错误，请重试'
+    msgEl.className = 'msg err'
+  }
+}
+
+function openWyLogin() { window.open('https://music.163.com/', '_blank') }
+function openKwLogin() { window.open('https://www.kuwo.cn/', '_blank') }
+function openKgLogin() { window.open('https://www.kugou.com/', '_blank') }
+
+function doSubmitWyCookie() { submitCookie('wyCookie', 'wyCookieMsg', '/api/wy-cookie', '网易云') }
+function doSubmitKwCookie() { submitCookie('kwCookie', 'kwCookieMsg', '/api/kw-cookie', '酷我') }
+function doSubmitKgCookie() { submitCookie('kgCookie', 'kgCookieMsg', '/api/kg-cookie', '酷狗') }
 
 // ===== 歌单管理（新建 / 改名 / 导出 / 删除） =====
 let slOriginal = {}

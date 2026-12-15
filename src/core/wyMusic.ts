@@ -17,6 +17,8 @@ import { createList } from './list'
 import syncSourceList from './syncSourceList'
 import listState from '@/store/list/state'
 import { debugLog } from '@/utils/nativeModules/utils'
+import { httpFetch } from '@/utils/request'
+import { weapi } from '@/utils/musicSdk/wy/utils/crypto'
 
 const WY_COOKIE_KEY = 'wy_music_cookie'
 
@@ -63,12 +65,37 @@ const requestJson = async(url: string, cookie: string): Promise<any> => {
   }
 }
 
+const parseWyCsrf = (cookie: string): string => {
+  const m = cookie.match(/(?:^|;\s*)__csrf=([^;]+)/)
+  return m ? m[1] : ''
+}
+
+/**
+ * 网易云 weapi 加密 POST。
+ * 老 /api/* 接口 2026 年起大面积下线（拿 uid / 歌单都返回空），
+ * 用户态接口必须走 weapi，请求带上完整 Cookie。
+ */
+const weapiRequest = async(url: string, data: object, cookie: string): Promise<any> => {
+  const requestObj = httpFetch(url, {
+    method: 'post',
+    headers: {
+      'User-Agent': UA,
+      Origin: 'https://music.163.com',
+      Referer: REFERER,
+      Cookie: cookie,
+    },
+    form: weapi(data),
+  })
+  const { body } = await requestObj.promise
+  return body
+}
+
 /** 取当前登录账号的 uid（歌单接口必须带 uid）。 */
 export const fetchWyUid = async(cookie: string): Promise<string> => {
-  const json = await requestJson('https://music.163.com/api/nuser/account/get', cookie)
+  const json = await weapiRequest('https://music.163.com/weapi/w/nuser/account/get', {}, cookie)
   const uid = json?.account?.id ?? json?.profile?.userId
   if (!uid) {
-    debugLog(`[网易云] /api/nuser/account/get 没取到 uid，响应: ${JSON.stringify(json).slice(0, 300)}`)
+    debugLog(`[网易云] weapi/w/nuser/account/get 没取到 uid，响应: ${JSON.stringify(json).slice(0, 300)}`)
     throw new Error('Cookie 可能已失效：没有取到账号 id，请重新登录网易云')
   }
   return String(uid)
@@ -78,18 +105,22 @@ export const fetchWyUid = async(cookie: string): Promise<string> => {
 export const fetchWyPlaylists = async(cookie: string): Promise<WyPlaylistInfo[]> => {
   if (!isWyCookieUsable(cookie)) throw new Error('Cookie 里没有 MUSIC_U，请重新登录网易云')
   const uid = await fetchWyUid(cookie)
-  const url = `https://music.163.com/api/user/playlist?uid=${uid}&limit=1000&offset=0`
-  const json = await requestJson(url, cookie)
+  const json = await weapiRequest('https://music.163.com/weapi/user/playlist', {
+    uid: Number(uid),
+    offset: 0,
+    limit: 1000,
+    csrf_token: parseWyCsrf(cookie),
+  }, cookie)
   const list = json?.playlist
   if (!Array.isArray(list)) {
-    debugLog(`[网易云] /api/user/playlist 返回异常: ${JSON.stringify(json).slice(0, 300)}`)
+    debugLog(`[网易云] weapi/user/playlist 返回异常: ${JSON.stringify(json).slice(0, 300)}`)
     if (json?.code && json.code != 200 && json.code != 0) {
       throw new Error('接口返回错误码 ' + json.code + '，Cookie 可能已失效')
     }
     throw new Error('没有解析到歌单，请稍后重试')
   }
   if (!list.length) {
-    debugLog(`[网易云] /api/user/playlist 返回空列表，响应: ${JSON.stringify(json).slice(0, 300)}`)
+    debugLog(`[网易云] weapi/user/playlist 返回空列表，响应: ${JSON.stringify(json).slice(0, 300)}`)
   }
   return list
     .filter((item: any) => item && (item.id || item.creator?.userId))

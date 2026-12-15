@@ -48,11 +48,10 @@ const parseKgAccount = (cookie: string): { userId: string, token: string } => {
   if (!m) return { userId: '', token: '' }
   let raw = m[1]
   try { raw = decodeURIComponent(raw) } catch { /* 原样解析 */ }
-  const uid = /UserID[:=]?(\d+)/i.exec(raw)?.[1]
-    ?? /KugouID[:=]?(\d+)/i.exec(raw)?.[1]
+  const uid = /(?:^|[&;])KugouID=(\d+)/i.exec(raw)?.[1]
     ?? /(?:^|[&;])(?:userid|uid)[:=](\d+)/i.exec(raw)?.[1]
     ?? ''
-  const token = /Token[:=]?([0-9a-zA-Z]+)/i.exec(raw)?.[1]
+  const token = /(?:^|[&;])t=([0-9a-f]{32,})/i.exec(raw)?.[1]
     ?? /(?:^|[&;])(?:token|verify|p2pkey)[:=]([0-9a-zA-Z]+)/i.exec(raw)?.[1]
     ?? ''
   debugLog(`[酷狗] parseKgAccount uid=${uid} token=${token ? '有' : '无'}`)
