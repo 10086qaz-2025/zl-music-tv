@@ -1,4 +1,4 @@
-import { forwardRef, memo, type ComponentProps } from 'react'
+import { forwardRef, memo, useEffect, useState, type ComponentProps } from 'react'
 import { View, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
 import Image from '@/components/common/Image'
 import Focusable from './Focusable'
@@ -14,7 +14,7 @@ interface Props extends Omit<ComponentProps<typeof Focusable>, 'children'> {
   badge?: string
   /** 视觉样式变体：love = 我的收藏专属红心微光渐变首卡 */
   variant?: 'default' | 'love'
-  image?: string | null
+  image?: string | number | null
   size?: 'hero' | 'large' | 'medium' | 'wide'
   /** 可选自定义卡片总宽（含内边距），供网格按容器实宽整行等分铺满，消除右侧留白 */
   cardWidth?: number
@@ -47,6 +47,19 @@ const TVPosterCard = forwardRef<any, Props>(({
   ...props
 }, ref) => {
   const palette = useTVTheme()
+  // 车机适配：封面延迟解码。
+  //
+  // 首页首屏一次挂 18 张卡片（4 快捷 + 8 歌单 + 6 榜单），原来每张挂载就立刻
+  // 解码远程封面，18 张同时解码会把主线程占满好几秒——日志显示代码 1.4 秒就绪，
+  // 画面却要 7~8 秒才出，消耗主要就在这里。
+  //
+  // 现在首帧先画占位色块（零成本），下一帧再挂真实图片：
+  // 用户先看到完整布局骨架，封面随后补齐，感知快很多。
+  const [picReady, setPicReady] = useState(false)
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => { setPicReady(true) })
+    return () => { cancelAnimationFrame(raf) }
+  }, [])
   const baseSize = sizes[size]
   const resolvedCardWidth = cardWidth && cardWidth > CARD_PAD * 2 ? cardWidth : baseSize.width + CARD_PAD * 2
   const artWidth = resolvedCardWidth - CARD_PAD * 2
@@ -78,7 +91,7 @@ const TVPosterCard = forwardRef<any, Props>(({
           >
             {variant === 'love' ? (
               <>
-                {image ? <Image url={image} style={[styles.image as ImageStyle, styles.loveBackdropImg as ImageStyle]} resizeMode="cover" fallback={null} /> : null}
+                {image && picReady ? <Image url={image} style={[styles.image as ImageStyle, styles.loveBackdropImg as ImageStyle]} resizeMode="cover" fallback={null} /> : null}
                 <View pointerEvents="none" style={styles.loveWash} />
                 <View pointerEvents="none" style={styles.loveGlowTopLeft} />
                 <View pointerEvents="none" style={styles.loveGlowBottomRight} />
@@ -91,7 +104,7 @@ const TVPosterCard = forwardRef<any, Props>(({
               </>
             ) : (
               <>
-                {image ? (
+                {image && picReady ? (
                   <Image
                     url={image}
                     style={styles.image as ImageStyle}

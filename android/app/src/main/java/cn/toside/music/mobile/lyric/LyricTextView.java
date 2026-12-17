@@ -11,6 +11,8 @@ import android.widget.TextView;
 // https://github.com/Block-Network/StatusBarLyric/blob/main/app/src/main/java/statusbar/lyric/view/LyricTextView.kt
 @SuppressLint("AppCompatCustomView")
 public class LyricTextView extends TextView {
+  // 车机（v1.9.91）：是否单行显示（单行时绘制前抹掉换行符）
+  private boolean isSingleLine = true;
   private boolean isStop = true;
   private float textLength = 0F;
   private float viewWidth = 0F;
@@ -34,6 +36,12 @@ public class LyricTextView extends TextView {
     invalidateRunnable = LyricTextView.this::invalidate;
     mPaint = getPaint();
     speed = SPEED_LIMIT * getTextSize();
+  }
+
+  /** 车机（v1.9.91）：由 LyricSwitchView 注入单行标志 */
+  public void setSingleLineMode(boolean singleLine) {
+    this.isSingleLine = singleLine;
+    invalidate();
   }
 
   private void init() {
@@ -119,7 +127,10 @@ public class LyricTextView extends TextView {
     float mSpeed = speed;
     if (text != null) {
       Log.d("Lyric", "getHeight: " + getHeight() + " y: " + y);
-      canvas.drawText(text, getDrawX(), y, mPaint);
+      // 车机（v1.9.91）：单行模式必须抹掉换行符。LyricTextView 是 canvas.drawText
+      // 手绘的，不走 TextView 排版引擎，setMaxLines/setSingleLine 对它无效，
+      // 歌词里带换行时照样画成两行（用户截图确认）。
+      canvas.drawText(isSingleLine ? text.replace("\n", " ").replace("\r", " ") : text, getDrawX(), y, mPaint);
       if (getText().length() >= 20) {
         mSpeed += mSpeed;
       }

@@ -65,6 +65,11 @@ export const syncBootSplashPrefs = (enabled: boolean, themeMode: string, legacyL
 }
 
 // 通知原生开机动画：TV 首页首帧已挂载就绪，可在 2.2s 定格后平滑呼吸淡出
+/** JS 侧启动打点：写入原生 boot_trace.log，用于定位启动耗时。 */
+export const bootTrace = (label: string) => {
+  try { (UtilsModule as any).bootTrace(label) } catch { /* 原生不可用时静默 */ }
+}
+
 export const markTVHomeReady = () => {
   try { UtilsModule.markTVHomeReady() } catch { /* 原生侧不可用时静默 */ }
 }

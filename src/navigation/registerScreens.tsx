@@ -57,13 +57,25 @@ const registerLazy = (screenName: string, loader: () => { default: any }) => {
 
 export default () => {
   /* eslint-disable @typescript-eslint/no-var-requires */
-  registerLazy(HOME_SCREEN, () => require('@/screens/Home'))
-  registerLazy(PLAY_DETAIL_SCREEN, () => require('@/screens/PlayDetail'))
-  registerLazy(SONGLIST_DETAIL_SCREEN, () => require('@/screens/SonglistDetail'))
-  registerLazy(COMMENT_SCREEN, () => require('@/screens/Comment'))
-  registerLazy(VERSION_MODAL, () => require('./components/VersionModal'))
-  registerLazy(PACT_MODAL, () => require('./components/PactModal'))
-  registerLazy(SYNC_MODE_MODAL, () => require('./components/SyncModeModal'))
+  // 车机包（v1.9.77）：手机版页面不再注册。
+  //
+  // 原因：Metro 打包时不看运行期条件，只按静态 require 分析依赖图。
+  // 这 7 个手机版页面即使 TV 模式永远不打开，它们的 require 也会把整棵依赖树
+  // （Home 422KB + PlayDetail 81KB + Comment 30KB + SonglistDetail 16KB
+  //  + 各自引用的 components）打进 bundle，是 assets 体积的大头。
+  //
+  // 已确认 TV 代码从不调用 pushHomeScreen / pushPlayDetailScreen /
+  // pushSonglistDetailScreen / pushCommentScreen（只保留了 player.startupPushPlayDetailScreen
+  // 这个设置项的残留引用，实际走的是 pushTVPlayerScreen）。
+  //
+  // 恢复手机版：取消下面 7 行注释即可。
+  // registerLazy(HOME_SCREEN, () => require('@/screens/Home'))
+  // registerLazy(PLAY_DETAIL_SCREEN, () => require('@/screens/PlayDetail'))
+  // registerLazy(SONGLIST_DETAIL_SCREEN, () => require('@/screens/SonglistDetail'))
+  // registerLazy(COMMENT_SCREEN, () => require('@/screens/Comment'))
+  // registerLazy(VERSION_MODAL, () => require('./components/VersionModal'))
+  // registerLazy(PACT_MODAL, () => require('./components/PactModal'))
+  // registerLazy(SYNC_MODE_MODAL, () => require('./components/SyncModeModal'))
   registerLazy(TV_HOME_SCREEN, () => require('@/screens/TV/Home'))
   registerLazy(TV_PLAYER_SCREEN, () => require('@/screens/TV/Player'))
   registerLazy(TV_SEARCH_SCREEN, () => require('@/screens/TV/Search'))

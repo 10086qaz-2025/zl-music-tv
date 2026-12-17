@@ -666,6 +666,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     TVSplashPrefs.save(reactContext, enabled, themeMode, legacyLight);
   }
 
+  /** JS 侧启动打点：写入 boot_trace.log，与原生 BootTrace 同一份文件。 */
+  @ReactMethod
+  public void bootTrace(String label) {
+    cn.toside.music.mobile.BootTrace.mark("[JS] " + label);
+  }
+
   @ReactMethod
   public void markTVHomeReady() {
     MainActivity.markHomeReadyFromJS();
@@ -699,45 +705,33 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   private String getLanIp() {
-    // 1. Wi-Fi 优先：车机连 Wi-Fi / 手机热点时最准确
+    // 初始版本逻辑（v1.9.41 实测扫码可用）：Wi-Fi 优先，否则遍历所有网卡取第一个非 loopback IPv4。
+    // 之前为「过滤运营商 4G IP」加的 isUp / 网卡名 / 私有网段过滤，在车机上会把可用网卡一起滤掉，
+    // 导致二维码拿到 0.0.0.0 死链（长按 127.0.0.1 能开、扫码打不开）。这里恢复简单兜底。
     try {
       WifiManager wifiManager = (WifiManager) reactContext.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
       WifiInfo wifiInfo = wifiManager == null ? null : wifiManager.getConnectionInfo();
       int ip = wifiInfo == null ? 0 : wifiInfo.getIpAddress();
       if (ip != 0) {
-        String wifiIp = (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff);
-        if (!wifiIp.startsWith("0.")) return wifiIp;
+        return (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff);
       }
     } catch (Exception ignored) {
     }
-    // 2. 遍历网卡兜底：优先 wlan/eth/usb 的私有网段；
-    //    跳过 4G（rmnet/qti/ccmni）与虚拟网卡（dummy/tun/veth/lo），避免手机扫码拿到访问不到的运营商 IP
-    String fallback = null;
     try {
       java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
-      while (interfaces != null && interfaces.hasMoreElements()) {
+      while (interfaces.hasMoreElements()) {
         java.net.NetworkInterface networkInterface = interfaces.nextElement();
-        if (networkInterface == null || !networkInterface.isUp()) continue;
-        String name = networkInterface.getName() == null ? "" : networkInterface.getName().toLowerCase();
-        if (name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("qti")
-          || name.startsWith("ppp") || name.startsWith("dummy") || name.startsWith("tun")
-          || name.startsWith("veth") || name.startsWith("lo")) continue;
         java.util.Enumeration<java.net.InetAddress> addresses = networkInterface.getInetAddresses();
-        while (addresses != null && addresses.hasMoreElements()) {
+        while (addresses.hasMoreElements()) {
           java.net.InetAddress address = addresses.nextElement();
-          if (address == null || address.isLoopbackAddress() || !(address instanceof java.net.Inet4Address)) continue;
-          String host = address.getHostAddress();
-          if (host == null || host.isEmpty()) continue;
-          boolean privateLan = host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.");
-          boolean preferredIface = name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("usb");
-          if (preferredIface && privateLan) return host;
-          if (preferredIface && fallback == null) fallback = host;
-          else if (privateLan && fallback == null) fallback = host;
+          if (!address.isLoopbackAddress() && address instanceof java.net.Inet4Address) {
+            return address.getHostAddress();
+          }
         }
       }
     } catch (Exception ignored) {
     }
-    return fallback == null ? "0.0.0.0" : fallback;
+    return "0.0.0.0";
   }
 }
 

@@ -9,12 +9,16 @@ type TVMusicLike = Partial<LX.Music.MusicInfo> & Partial<LX.Player.MusicInfo>
 const emptyMusicInfo: TVMusicLike = {}
 
 const sourceNames: Record<string, string> = {
-  // 洛雪惯例的两字母缩写（KW/KG/TX/WY/MG）——平台全名直显有商标风险（v1.9.25 老板要求）
-  kw: 'KW',
-  kg: 'KG',
-  tx: 'TX',
-  wy: 'WY',
-  mg: 'MG',
+  // 车机（v1.9.79）：音源标签从两字母缩写改成中文名。
+  //
+  // 原来是 KW/KG/TX/WY/MG（洛雪惯例），v1.9.25 出于商标风险特意改成缩写。
+  // 但车机上用户根本记不住对应关系，看不出「KW 就是酷我」。
+  // 这里用中文简称而非平台全名，既好认又保留一点商标距离。
+  kw: '酷我',
+  kg: '酷狗',
+  tx: 'QQ音乐',
+  wy: '网易云',
+  mg: '咪咕',
   local: tvText.local,
   tv_preset_juhe: tvText.aggregateSource,
   tv_preset_huibq: `Huibq${dot}${tvText.source}`,

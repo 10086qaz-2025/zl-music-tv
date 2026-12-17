@@ -1,0 +1,34 @@
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/fresco/FrescoModule.java b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/fresco/FrescoModule.java
+index 3ac33b5..febcda2 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/fresco/FrescoModule.java
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/fresco/FrescoModule.java
+@@ -190,7 +190,28 @@ public class FrescoModule extends ReactContextBaseJavaModule
+ 
+     return OkHttpImagePipelineConfigFactory.newBuilder(context.getApplicationContext(), client)
+         .setNetworkFetcher(new ReactOkHttpNetworkFetcher(client))
+-        .setDownsampleEnabled(false)
++        // 车机/低内存适配：开启按控件尺寸降采样。
++        // RN 默认是 false，意味着 1000x1000 的封面会按原图解成 4MB 位图，
++        // 在 1920x720 的屏幕上封面实际只显示 ~250dp，浪费 90% 以上内存。
++        // 开启后 Fresco 会按 ImageView 实际尺寸解码，同尺寸封面内存可降到 ~250KB。
++        .setDownsampleEnabled(true)
++        // 车机内存受限（1921MB 总量，常驻可用仅 ~268MB）：
++        // 限制位图内存缓存与磁盘缓存上限，避免长期使用后 Fresco 吃掉上百 MB。
++        // 内存缓存 32MB 足够覆盖一屏卡片 + 播放页封面；磁盘 128MB 足够存几百张封面。
++        .setBitmapMemoryCacheParamsSupplier(() -> new com.facebook.imagepipeline.cache.MemoryCacheParams(
++            32 * 1024 * 1024,   // maxCacheSize 32MB
++            32 * 1024 * 1024,   // maxCacheSizeOnLowMemory
++            256,                // maxCacheEntries
++            Integer.MAX_VALUE,  // maxEvictionQueueSize
++            Integer.MAX_VALUE,  // maxEvictionQueueCost
++            true                // evictOnLowMemory
++        ))
++        .setMainDiskCacheConfig(
++            com.facebook.imagepipeline.core.DiskCacheConfig.newBuilder(context.getApplicationContext())
++                .setMaxCacheSize(128L * 1024 * 1024)
++                .setMaxCacheSizeOnLowDiskSpace(48L * 1024 * 1024)
++                .build()
++        )
+         .setRequestListeners(requestListeners);
+   }
+ 

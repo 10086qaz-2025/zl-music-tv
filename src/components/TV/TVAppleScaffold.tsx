@@ -20,8 +20,18 @@ const TVAppleScaffold = ({ image, immersive, themeMode, style, contentStyle, chi
   const { isUhd, s } = useTVScale()
   const palette = useTVTheme()
   const isLight = themeMode ? themeMode === 'light' : palette.isLight
+  // 车机适配：去掉整屏高斯模糊。
+  //
+  // 这一层是每个页面共用的背景：ImageBackground 外扩 150dp 后覆盖整屏，
+  // 再对 1920×720（138 万像素）做 blurRadius=48~58 的高斯模糊。
+  // RN 的 blurRadius 在 Android 上是 CPU 端逐像素计算的，MT6735 单核性能只有
+  // 现代手机的 1/8，这一张图就要算好几秒——首页 1.7 秒就绪、画面却要 7~8 秒才出来，
+  // 就是卡在这一步。
+  //
+  // 改为 blurRadius=0 + 更浓的 scrim：观感上仍是「封面晕开的暗底」，
+  // 但完全不产生模糊开销，切页也不再重新算。
   const ambientInset = isUhd ? s(78) : s(150)
-  const blurRadius = isUhd ? (immersive ? 32 : 26) : (immersive ? 58 : 48)
+  const blurRadius = 0
   const ambientSource = useMemo(
     () => (image ? { uri: image, headers: defaultHeaders } : null),
     [image],
@@ -99,17 +109,18 @@ const styles: Record<string, ViewStyle> = {
   },
   ambientImage: {
     position: 'absolute',
-    opacity: 0.68,
+    // 无模糊后：图片本身降透明度，靠下层 scrim 压暗，模拟「晕开的封面」观感
+    opacity: 0.30,
   },
   immersiveAmbientImage: {
-    opacity: 0.66,
+    opacity: 0.26,
   },
   ambientScrim: {
     flex: 1,
-    backgroundColor: 'rgba(4,6,12,0.52)',
+    backgroundColor: 'rgba(4,6,12,0.78)',
   },
   immersiveAmbientScrim: {
-    backgroundColor: 'rgba(4,6,12,0.56)',
+    backgroundColor: 'rgba(4,6,12,0.80)',
   },
   baseWash: {
     position: 'absolute',

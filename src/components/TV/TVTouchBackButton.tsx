@@ -1,5 +1,5 @@
 import { memo, useRef } from 'react'
-import { Pressable, type TextStyle, type ViewStyle } from 'react-native'
+import { Pressable, View, type TextStyle, type ViewStyle } from 'react-native'
 import TVText from './TVText'
 import { useSettingValue } from '@/store/setting/hook'
 import { pop } from '@/navigation'
@@ -46,22 +46,31 @@ const TVTouchBackButton = ({ componentId, light = false, onPress, style }: Props
         style,
       ]}
     >
+      {/* 车机（v1.9.84）：箭头改用 View 画，不再用「←」字符。 */}
+      {/* 车机字体（尤其精简过的 ROM）经常缺 U+2190 字形，会渲染成方块/乱码， */}
+      {/* 而且字符箭头大小不可控。这里用两根旋转的细条拼一个箭头，任何字体下都正常。 */}
+      <View style={[styles.arrow, light ? styles.arrowLight : styles.arrowDark]} />
       <TVText
         variant="body"
         numberOfLines={1}
         allowFontScaling={false}
         style={[styles.label, light ? styles.labelLight : styles.labelDark]}
       >
-        ← 返回
+        返回
       </TVText>
     </Pressable>
   )
 }
 
 const styles: Record<string, ViewStyle | TextStyle> = {
+  // 车机（v1.9.84）：按钮整体放大，箭头用两根 2dp 斜条拼出「<」。
+  // 原来 minHeight 42 / 字号 16，在 1920 宽车机上偏小且箭头依赖字体。
+  // 车机（v1.9.87）：按钮加长，图标与文字同一行垂直居中
   button: {
-    minHeight: tvSize(42),
-    paddingHorizontal: tvSize(15),
+    minHeight: tvSize(52),
+    minWidth: tvSize(132),
+    paddingHorizontal: tvSize(26),
+    gap: tvSize(10),
     borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',
@@ -83,8 +92,23 @@ const styles: Record<string, ViewStyle | TextStyle> = {
     backgroundColor: 'rgba(15,23,42,0.10)',
   },
   label: {
-    fontSize: tvFont(16),
+    fontSize: tvFont(20),
     fontWeight: '800',
+  },
+  // 「<」箭头：上下两根短斜条，交汇在左侧
+  arrow: {
+    width: tvSize(10),
+    height: tvSize(10),
+    borderLeftWidth: tvSize(3),
+    borderBottomWidth: tvSize(3),
+    transform: [{ rotate: '45deg' }],
+    marginRight: tvSize(2),
+  },
+  arrowDark: {
+    borderColor: tvColors.text,
+  },
+  arrowLight: {
+    borderColor: '#111827',
   },
   labelDark: {
     color: tvColors.text,

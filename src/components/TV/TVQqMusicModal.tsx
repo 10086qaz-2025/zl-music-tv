@@ -9,7 +9,6 @@ import { showTVToast } from './TVToast'
 import TVText from './TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
-import { useTVUiScaleRatio } from '@/theme/tvUiScale'
 import {
   clearQqCookie,
   fetchPlaylists,
@@ -45,7 +44,6 @@ const tipText = (e: any) => String(e?.message ?? e ?? '未知错误')
 
 const TVQqMusicModal = ({ visible, componentId, onClose, onChanged }: Props) => {
   const palette = useTVTheme()
-  const ratio = useTVUiScaleRatio()
   const { height: windowHeight } = useWindowDimensions()
   const [cookie, setCookie] = useState('')
   const [uin, setUin] = useState('')
@@ -412,7 +410,7 @@ const TVQqMusicModal = ({ visible, componentId, onClose, onChanged }: Props) => 
                         <Text
                           style={[
                             styles.pillText,
-                            { fontSize: Math.round(tvFont(15) * ratio) },
+                            { fontSize: Math.round(tvFont(15)) },
                             { color: done ? palette.accentText : (rowFocused ? palette.focusSurfacePillText : palette.accentText) },
                           ]}
                           numberOfLines={1}
@@ -447,7 +445,7 @@ const TVQqMusicModal = ({ visible, componentId, onClose, onChanged }: Props) => 
                 <Text
                   style={[
                     styles.footerBtnText,
-                    { fontSize: Math.round(tvFont(17) * ratio) },
+                    { fontSize: Math.round(tvFont(17)) },
                     {
                       color: focused
                         ? palette.focusText

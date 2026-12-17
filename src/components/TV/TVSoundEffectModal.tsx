@@ -9,7 +9,6 @@ import { showTVToast } from './TVToast'
 import TVText from './TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
-import { useTVUiScaleRatio } from '@/theme/tvUiScale'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import {
@@ -47,7 +46,6 @@ const REVERB_PRESETS = [
  */
 const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
   const palette = useTVTheme()
-  const ratio = useTVUiScaleRatio()
 
   const [status, setStatus] = useState<AudioEffectStatus | null>(null)
   const [loading, setLoading] = useState(false)
@@ -279,7 +277,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
                 onPress={() => { void toggleEq() }}
                 style={[styles.switchPill, { backgroundColor: eqEnabled ? palette.accentBg : palette.pillBg, borderColor: eqEnabled ? palette.accentBorder : palette.border }]}
               >
-                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15) * ratio), color: eqEnabled ? palette.accentText : palette.subtext }]}>
+                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15)), color: eqEnabled ? palette.accentText : palette.subtext }]}>
                   {eqEnabled ? '开' : '关'}
                 </Text>
               </Pressable>
@@ -324,7 +322,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
                 onPress={() => { void toggleBass() }}
                 style={[styles.switchPill, { backgroundColor: bassEnabled ? palette.accentBg : palette.pillBg, borderColor: bassEnabled ? palette.accentBorder : palette.border }]}
               >
-                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15) * ratio), color: bassEnabled ? palette.accentText : palette.subtext }]}>
+                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15)), color: bassEnabled ? palette.accentText : palette.subtext }]}>
                   {bassEnabled ? '开' : '关'}
                 </Text>
               </Pressable>
@@ -361,7 +359,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
                 onPress={() => { void toggleVirt() }}
                 style={[styles.switchPill, { backgroundColor: virtEnabled ? palette.accentBg : palette.pillBg, borderColor: virtEnabled ? palette.accentBorder : palette.border }]}
               >
-                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15) * ratio), color: virtEnabled ? palette.accentText : palette.subtext }]}>
+                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15)), color: virtEnabled ? palette.accentText : palette.subtext }]}>
                   {virtEnabled ? '开' : '关'}
                 </Text>
               </Pressable>
@@ -406,7 +404,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
                       borderColor: reverbPreset === item.value ? palette.accentBorder : palette.border,
                     }]}
                   >
-                    <Text style={[styles.reverbBtnText, { fontSize: Math.round(tvFont(16) * ratio), color: reverbPreset === item.value ? palette.accentText : palette.text }]} numberOfLines={1}>
+                    <Text style={[styles.reverbBtnText, { fontSize: Math.round(tvFont(16)), color: reverbPreset === item.value ? palette.accentText : palette.text }]} numberOfLines={1}>
                       {item.label}
                     </Text>
                   </Pressable>
@@ -425,7 +423,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
                 onPress={() => { void toggleLoudness() }}
                 style={[styles.switchPill, { backgroundColor: loudnessEnabled ? palette.accentBg : palette.pillBg, borderColor: loudnessEnabled ? palette.accentBorder : palette.border }]}
               >
-                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15) * ratio), color: loudnessEnabled ? palette.accentText : palette.subtext }]}>
+                <Text style={[styles.switchText, { fontSize: Math.round(tvFont(15)), color: loudnessEnabled ? palette.accentText : palette.subtext }]}>
                   {loudnessEnabled ? '开' : '关'}
                 </Text>
               </Pressable>
@@ -460,7 +458,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
             onPress={() => { void resetAll() }}
             style={[styles.footerBtn, { backgroundColor: palette.warnBg, borderColor: palette.warnBorder }]}
           >
-            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17) * ratio), color: palette.warnText }]} numberOfLines={1}>
+            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17)), color: palette.warnText }]} numberOfLines={1}>
               全部重置
             </Text>
           </Pressable>
@@ -468,7 +466,7 @@ const TVSoundEffectModal = ({ visible, componentId, onClose }: Props) => {
             onPress={() => { onCloseRef.current() }}
             style={[styles.footerBtn, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
           >
-            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17) * ratio), color: palette.text }]} numberOfLines={1}>
+            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17)), color: palette.text }]} numberOfLines={1}>
               关闭
             </Text>
           </Pressable>

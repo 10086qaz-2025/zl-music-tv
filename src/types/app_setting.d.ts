@@ -112,6 +112,11 @@ declare global {
       'tv.pactAccepted': boolean
 
       /**
+       * TV 低配模式：关闭极光背景/均衡器循环动画并降低播放页毛玻璃，省 CPU/GPU 与内存（弱车机建议开启）
+       */
+      'tv.lowPowerMode': boolean
+
+      /**
        * 音源名称类型，原名、别名
        */
       'common.sourceNameType': 'alias' | 'real'

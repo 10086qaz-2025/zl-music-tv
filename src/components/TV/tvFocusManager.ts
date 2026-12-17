@@ -61,6 +61,7 @@ const requestNativeFocus = (target: FocusTarget) => {
   target.ref?.focus?.()
 }
 
+
 const emitFocusState = (id: number | null, focused: boolean) => {
   if (!id) return
   focusListeners.get(id)?.(focused)

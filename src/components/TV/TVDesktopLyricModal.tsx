@@ -21,7 +21,6 @@ import { showTVToast } from './TVToast'
 import TVText from './TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
-import { useTVUiScaleRatio } from '@/theme/tvUiScale'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import {
@@ -39,8 +38,8 @@ interface Props {
   onChanged?: () => void
 }
 
-/** 字号档位：存的是 18~40 的整数（原生侧再 /10 变成 sp） */
-const SIZE_STEPS = [200, 240, 280, 320, 360] as const
+/** 字号档位：存的是 24~60 的整数（原生侧再 /10 变成 sp）。车机 720p 屏下 36sp 仍偏小，上限提到 60sp。 */
+const SIZE_STEPS = [240, 320, 400, 480, 600] as const
 const SIZE_LABELS = ['标准', '大', '特大', '超大', '巨大']
 const LINE_STEPS = [1, 2, 3, 5] as const
 const OPACITY_STEPS = [40, 60, 80, 100] as const
@@ -67,7 +66,6 @@ const closestIndex = (steps: readonly number[], value: number) => {
 
 const TVDesktopLyricModal = ({ visible, componentId, onClose, onChanged }: Props) => {
   const palette = useTVTheme()
-  const ratio = useTVUiScaleRatio()
   const { height: windowHeight } = useWindowDimensions()
 
   const enabled = useSettingValue('desktopLyric.enable')
@@ -382,7 +380,7 @@ const TVDesktopLyricModal = ({ visible, componentId, onClose, onChanged }: Props
                     <Text
                       style={[
                         styles.pillText,
-                        { fontSize: Math.round(tvFont(15) * ratio) },
+                        { fontSize: Math.round(tvFont(15)) },
                         { color: item.active ? palette.accentText : (rowFocused ? palette.focusSurfacePillText : palette.accentText) },
                       ]}
                       numberOfLines={1}
@@ -401,7 +399,7 @@ const TVDesktopLyricModal = ({ visible, componentId, onClose, onChanged }: Props
             onPress={() => { onCloseRef.current() }}
             style={[styles.footerBtn, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
           >
-            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17) * ratio), color: palette.text }]} numberOfLines={1}>
+            <Text style={[styles.footerBtnText, { fontSize: Math.round(tvFont(17)), color: palette.text }]} numberOfLines={1}>
               关闭
             </Text>
           </Pressable>

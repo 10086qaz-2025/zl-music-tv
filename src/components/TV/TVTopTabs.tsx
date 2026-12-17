@@ -297,11 +297,11 @@ const styles: Record<string, ViewStyle | TextStyle> = {
     paddingVertical: tvSize(4),
   },
   tabsCompact: {
-    gap: tvSize(4),
+    gap: tvSize(8),
   },
   tab: {
-    height: tvSize(46),
-    paddingHorizontal: tvSize(14),
+    height: tvSize(56),
+    paddingHorizontal: tvSize(22),
     borderRadius: tvTokens.radiusPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -309,14 +309,14 @@ const styles: Record<string, ViewStyle | TextStyle> = {
     borderColor: 'transparent',
   },
   tabCompact: {
-    paddingHorizontal: tvSize(9),
+    paddingHorizontal: tvSize(14),
   },
   // Apple tvOS 顶栏聚焦态：高对比实心胶囊 + 轻弹突出（颜色随暗/亮主题自动反色）
   tabFocus: {
     transform: [{ scale: 1.04 }],
   },
   tabText: {
-    fontSize: tvTokens.nav,
+    fontSize: tvFont(25),
     fontWeight: '700',
   },
   tabTextActive: {

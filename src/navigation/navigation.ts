@@ -418,34 +418,16 @@ export function showSyncModeModal() {
   })
 }
 
+/**
+ * 车机版：播放页已下线。
+ *
+ * 首页 Hero 卡已包含封面、标题、歌手、进度条、逐字歌词与完整播放控制，
+ * 再叠一个全屏播放页在车机上纯属多一次原生页面创建（每次 push 要 200~400ms）。
+ * 这里保留同名函数，让所有调用点无需改动，行为改为「回到首页并聚焦内容区」。
+ */
 export const pushTVPlayerScreen = (componentId: string) => {
-  const theme = themeState.theme
-  void Navigation.push(componentId, {
-    component: {
-      name: TV_PLAYER_SCREEN,
-      options: {
-        topBar: {
-          visible: false,
-          height: 0,
-          drawBehind: false,
-        },
-        statusBar: {
-          drawBehind: true,
-          visible: false,
-          style: getStatusBarStyle(theme.isDark),
-        },
-        navigationBar: {
-          backgroundColor: TV_BACKGROUND_COLOR,
-        },
-        layout: {
-          componentBackgroundColor: TV_BACKGROUND_COLOR,
-        },
-        animations: {
-          push: TV_PUSH_ANIMATION,
-          pop: TV_POP_ANIMATION,
-        },
-      },
-    },
+  void Navigation.popToRoot(componentId).catch(() => {
+    // 已经在一级页面时 popToRoot 会失败，忽略即可
   })
 }
 

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from 'react'
 import { Animated, Easing, View, type ViewStyle } from 'react-native'
 import { tvSize } from '@/theme/tv'
+import { useSettingValue } from '@/store/setting/hook'
 
 interface Props {
   playing: boolean
@@ -21,6 +22,8 @@ const TVEqualizerBars = ({
   barWidth = Math.max(2, Math.round(tvSize(3))),
   gap = Math.max(2, Math.round(tvSize(2.5))),
 }: Props) => {
+  // 车机（v1.9.90）：低配模式常驻，不再读设置项
+  const lowPower = true
   const b1 = useRef(new Animated.Value(0.38)).current
   const b2 = useRef(new Animated.Value(0.75)).current
   const b3 = useRef(new Animated.Value(0.5)).current
@@ -30,6 +33,13 @@ const TVEqualizerBars = ({
       b1.setValue(0.32)
       b2.setValue(0.54)
       b3.setValue(0.38)
+      return
+    }
+    if (lowPower) {
+      // 低配：播放态改为静态音波，去掉持续循环动画
+      b1.setValue(0.58)
+      b2.setValue(0.92)
+      b3.setValue(0.64)
       return
     }
     const makeWave = (val: Animated.Value, peaks: [number, number], durations: [number, number]) => (
@@ -51,7 +61,7 @@ const TVEqualizerBars = ({
       a2.stop()
       a3.stop()
     }
-  }, [b1, b2, b3, playing])
+  }, [b1, b2, b3, playing, lowPower])
 
   const barStyle = (anim: Animated.Value) => ([
     styles.bar,

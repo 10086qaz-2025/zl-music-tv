@@ -123,12 +123,17 @@ const TVSearchKeyboard = ({ onKeyPress, onBackspace, onClear, onSubmit, firstKey
 }
 
 const styles: Record<string, ViewStyle | TextStyle> = {
-  root: { gap: tvSize(5) },
-  row: { flexDirection: 'row', gap: tvSize(4) },
-  key: { width: tvSize(32), height: tvSize(30), borderRadius: tvSize(15), borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  keyWide: { width: tvSize(66) },
-  keyFocused: { transform: [{ scale: 1.08 }] },
-  keyText: { fontWeight: '900', fontSize: tvFont(14) },
+  // 车机适配：键盘按键从 32×30 放大到 52×48。
+  //
+  // 原尺寸是按电视遥控器设计的——用方向键选，大小无所谓。
+  // 车机是手指触摸，32dp 宽的按键在实际屏幕（密度 1.0、1920×720）上只有
+  // 约 3mm，根本点不准，误触率极高。Google 车机规范建议最小触摸目标 48dp。
+  root: { gap: tvSize(7) },
+  row: { flexDirection: 'row', gap: tvSize(6) },
+  key: { width: tvSize(52), height: tvSize(48), borderRadius: tvSize(12), borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  keyWide: { width: tvSize(92) },
+  keyFocused: { transform: [{ scale: 1.06 }] },
+  keyText: { fontWeight: '900', fontSize: tvFont(18) },
 }
 
 export default memo(TVSearchKeyboard)

@@ -1,6 +1,6 @@
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
-import { bootLog, getBootLog } from '@/utils/bootLog'
+import { bootLog, getBootLog, getBootElapsed } from '@/utils/bootLog'
 import '@/config/globalData'
 import { storageDataPrefix } from '@/config/constant'
 import { preloadDataMultiple } from '@/plugins/storage'
@@ -19,6 +19,7 @@ import { registerDesktopLyricActions } from '@/core/desktopLyricActions'
 import { applyTVUiScale } from '@/theme/tv'
 import { getTVUiScaleRatio } from '@/theme/tvUiScale'
 
+bootLog('app.ts loaded (bundle parsed)')
 listenLaunchEvent()
 
 const STARTUP_PRELOAD_KEYS = [
@@ -90,13 +91,17 @@ void Promise.all([
     }
     isInited ||= true
   }
+  bootLog('core/init imported')
   const { init: initNavigation, navigations } = await import('@/navigation')
+  bootLog('navigation imported')
 
   initNavigation(async() => {
     await handleInit()
     if (!isInited) return
 
+    bootLog('init done at ' + getBootElapsed() + 'ms, pushing home')
     await navigations.pushHomeScreen().then(() => {
+      bootLog('home screen pushed')
       void handlePushedHomeScreen()
     }).catch((err: any) => {
       void tipDialog({

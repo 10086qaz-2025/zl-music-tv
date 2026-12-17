@@ -102,15 +102,24 @@ const TVSubPageHeader = forwardRef<any, Props>(({
             nextFocusDown={nextFocusDown}
           >
             {focused => (
-              <TVText
-                variant="body"
-                numberOfLines={1}
-                allowFontScaling={false}
-                color={focused ? palette.focusText : palette.text}
-                style={[styles.btnText, focused ? styles.btnTextFocused : null]}
-              >
-                ← 返回
-              </TVText>
+              <>
+                {/* 车机（v1.9.84）：箭头用 View 画，不依赖字体字形 */}
+                <View
+                  style={[
+                    styles.backArrow,
+                    { borderColor: focused ? palette.focusText : palette.text },
+                  ]}
+                />
+                <TVText
+                  variant="body"
+                  numberOfLines={1}
+                  allowFontScaling={false}
+                  color={focused ? palette.focusText : palette.text}
+                  style={[styles.btnText, focused ? styles.btnTextFocused : null]}
+                >
+                  返回
+                </TVText>
+              </>
             )}
           </Focusable>
         ) : null}
@@ -155,6 +164,15 @@ const styles: Record<string, ViewStyle | TextStyle> = {
   },
   pillFocused: {
     transform: [{ scale: 1.04 }],
+  },
+  // 车机（v1.9.84）：「<」箭头用 View 拼，避免车机字体缺 ← 字形
+  backArrow: {
+    width: tvSize(10),
+    height: tvSize(10),
+    borderLeftWidth: tvSize(3),
+    borderBottomWidth: tvSize(3),
+    transform: [{ rotate: '45deg' }],
+    marginRight: tvSize(6),
   },
   btnText: {
     fontSize: tvFont(16),

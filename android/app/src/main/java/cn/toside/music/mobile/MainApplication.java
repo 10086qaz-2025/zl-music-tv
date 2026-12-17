@@ -11,7 +11,6 @@ import java.util.List;
 
 import cn.toside.music.mobile.audioeffect.AudioEffectPackage;
 import cn.toside.music.mobile.cache.CachePackage;
-import cn.toside.music.mobile.crypto.BundleCrypto;
 import cn.toside.music.mobile.crypto.CryptoPackage;
 import cn.toside.music.mobile.lyric.LyricPackage;
 import cn.toside.music.mobile.qqmusic.QqLoginPackage;
@@ -58,12 +57,17 @@ public class MainApplication extends NavigationApplication {
           return BuildConfig.IS_HERMES_ENABLED;
         }
 
-        // v1.9.40：release 包里的 index.android.bundle 是 AES-256-GCM 密文，
-        // 这里先解密到 filesDir，再把 RN 指向那份明文（debug 包仍是明文 asset，返回 null 走默认逻辑）
+        // 车机适配（v1.9.65）：bundle 不再加密，直接走 assets 里的明文 HBC。
+        //
+        // 返回 null = 让 RN 用默认逻辑从 assets/index.android.bundle 加载，
+        // Hermes 会对它做零拷贝 mmap，不再有「解密 3.2MB → 写 filesDir → 再读回」的开销。
+        //
+        // 恢复加密：改回 return BundleCrypto.prepare(getApplicationContext());
+        // 并在 app/build.gradle 里取消 zlEncryptReleaseBundle 的注释。
         @Override
         protected String getJSBundleFile() {
-          if (BuildConfig.DEBUG) return null;
-          return BundleCrypto.prepare(getApplicationContext());
+          BootTrace.mark("getJSBundleFile called (RN about to load JS bundle)");
+          return null;
         }
       };
 
@@ -74,12 +78,16 @@ public class MainApplication extends NavigationApplication {
 
   @Override
   public void onCreate() {
+    BootTrace.init(this);
+    BootTrace.mark("MainApplication.onCreate start");
     super.onCreate();
+    BootTrace.mark("super.onCreate done (RN core + navigation init)");
 
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
       // If you opted-in for the New Architecture, we load the native entry point for this app.
       DefaultNewArchitectureEntryPoint.load();
     }
     ReactNativeFlipper.initializeFlipper(this, getReactNativeHost().getReactInstanceManager());
+    BootTrace.mark("MainApplication.onCreate end");
   }
 }

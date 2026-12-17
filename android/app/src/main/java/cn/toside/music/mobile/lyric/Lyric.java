@@ -246,6 +246,15 @@ public class Lyric extends LyricPlayer {
     lyricView.setWidth(width);
   }
 
+  /**
+   * 车机（v1.9.87）：把 APP 前后台状态透传给歌词窗口。
+   * 前台 → 窗口可触摸（长按呼出操作条）；后台 → 整窗穿透，不挡其他 APP。
+   */
+  public void setAppForeground(boolean foreground) {
+    if (lyricView == null) return;
+    lyricView.setAppForeground(foreground);
+  }
+
   public void setSingleLine(boolean singleLine) {
     if (lyricView == null) return;
     lyricView.setSingleLine(singleLine);

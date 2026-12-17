@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native'
 import { buildAuroraPalette } from '@/screens/TV/playerAurora'
+import { useSettingValue } from '@/store/setting/hook'
 
 interface Props {
   dominantColor?: string | null
@@ -17,6 +18,8 @@ interface Props {
  */
 const TVAuroraBackdrop = ({ dominantColor, isLight = false, isPlaying = true, intensity = 'normal' }: Props) => {
   const { width, height } = useWindowDimensions()
+  // 车机（v1.9.90）：低配模式常驻，不再读设置项
+  const lowPower = true
   const palette = useMemo(
     () => buildAuroraPalette(dominantColor, isLight),
     [dominantColor, isLight],
@@ -48,7 +51,7 @@ const TVAuroraBackdrop = ({ dominantColor, isLight = false, isPlaying = true, in
 
   // 四颗光球按互质周期缓慢流动，播放时流动、暂停时静谧停驻省 GPU
   useEffect(() => {
-    if (!isPlaying) return
+    if (!isPlaying || lowPower) return // 低配：光球停驻，不跑持续漂移动画
     const makeLoop = (val: Animated.Value, duration: number) => Animated.loop(
       Animated.sequence([
         Animated.timing(val, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -65,13 +68,18 @@ const TVAuroraBackdrop = ({ dominantColor, isLight = false, isPlaying = true, in
     return () => {
       loops.forEach(loop => { loop.stop() })
     }
-  }, [driftA, driftB, driftC, driftD, isPlaying])
+  }, [driftA, driftB, driftC, driftD, isPlaying, lowPower])
 
   const longEdge = Math.max(width, height, 960)
   const orbLarge = Math.round(longEdge * 0.86)
   const orbMedium = Math.round(longEdge * 0.72)
   const boost = intensity === 'fullscreen' ? 1.18 : 1
   const scaleOpacity = (base: number) => Math.min(0.88, base * palette.orbOpacityScale * boost)
+
+  // 低功耗模式：4 张 86% 长边尺寸的半透明大图叠在整屏上，
+  // 即使动画走 native driver，合成阶段仍要把 4 层 × 138 万像素混合一遍。
+  // 车机上这层纯装饰，直接不挂载，省掉全部合成开销。
+  if (lowPower) return null
 
   const tx1 = driftA.interpolate({ inputRange: [0, 1], outputRange: [-width * 0.14, width * 0.16] })
   const ty1 = driftA.interpolate({ inputRange: [0, 1], outputRange: [-height * 0.12, height * 0.10] })

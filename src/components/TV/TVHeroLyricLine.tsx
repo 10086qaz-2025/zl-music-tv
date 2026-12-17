@@ -44,7 +44,9 @@ const TVHeroLyricLine = ({ active = true, hasTrack, style }: Props) => {
           variant="body"
           color={item.isCurrent ? currentColor : nearColor}
           style={item.isCurrent ? styles.current : styles.near}
-          numberOfLines={1}
+          // 车机（v1.9.78）：当前行允许换行，长歌词不再被单行截断。
+          // 前后两行保持单行弱化显示，避免挤占垂直空间。
+          numberOfLines={item.isCurrent ? 3 : 2}
           ellipsizeMode="tail"
         >
           {item.text}
@@ -55,19 +57,28 @@ const TVHeroLyricLine = ({ active = true, hasTrack, style }: Props) => {
 }
 
 const styles: Record<string, ViewStyle | TextStyle> = {
+  // 车机（v1.9.87）：歌词文字必须自己居中。
+  //
+  // 之前只有外层 lyricStage 设了 alignItems:'center'，那只让这个 root 容器
+  // 在歌词区里居中；root 内部 width:'100%' + 默认 alignItems:'stretch'，
+  // TVText 占满整行、文字按 textAlign 默认左对齐 —— 所以歌词一直贴左，
+  // 右边一大片空白。这就是反复反馈「歌词靠左」的真正原因。
   root: {
     width: '100%',
     gap: 6,
+    alignItems: 'center',
   },
   current: {
     fontSize: tvFont(22),
     fontWeight: '800',
     letterSpacing: 0.4,
+    textAlign: 'center',
   },
   near: {
     fontSize: tvFont(16),
     fontWeight: '500',
     letterSpacing: 0.3,
+    textAlign: 'center',
   },
 }
 

@@ -968,7 +968,7 @@
       </div>
       <div class="brand-text">
         <span class="brand-name">ZL-Music</span>
-        <span id="connPill" class="conn-pill"><span class="conn-dot"></span><span id="connText">已连接电视</span></span>
+        <span id="connPill" class="conn-pill"><span class="conn-dot"></span><span id="connText">已连接车机</span></span>
       </div>
     </div>
     <button id="themeToggleBtn" class="theme-btn" type="button" aria-label="切换亮色或暗色主题">
@@ -986,7 +986,7 @@
   <section id="pane-search" class="tab-pane">
     <div class="page-head">
       <h1 class="page-title">远程搜歌</h1>
-      <p class="page-sub">手机输入中文歌名或歌手，电视端自动跳转并搜索</p>
+      <p class="page-sub">手机输入中文歌名或歌手，车机端自动跳转并搜索</p>
     </div>
 
     <div class="card search-card">
@@ -1024,7 +1024,7 @@
           </button>
         </div>
       </div>
-      <div id="searchHistoryList"><p class="empty">正在同步电视搜索历史…</p></div>
+      <div id="searchHistoryList"><p class="empty">正在同步车机搜索历史…</p></div>
     </div>
 
     <div class="card">
@@ -1043,7 +1043,7 @@
               <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/>
             </svg>
           </span>
-          <span>保持手机与电视处于同一 Wi-Fi；底部可随时切换管理歌单、音源与同步。</span>
+          <span>保持手机与车机处于同一 Wi-Fi；底部可随时切换管理歌单、音源与同步。</span>
         </div>
       </div>
     </div>
@@ -1053,7 +1053,7 @@
   <section id="pane-songlists" class="tab-pane">
     <div class="page-head">
       <h1 class="page-title">歌单</h1>
-      <p class="page-sub">导入歌单、新建、改名、导出与删除，操作后电视端立即同步</p>
+      <p class="page-sub">导入歌单、新建、改名、导出与删除，操作后车机端立即同步</p>
     </div>
 
     <div class="card">
@@ -1077,7 +1077,7 @@
       </label>
       <label class="field-label" for="slName">歌单名称（选填，留空自动命名）</label>
       <input id="slName" class="field" placeholder="例如：车载歌单" autocapitalize="off" autocorrect="off" maxlength="40">
-      <button class="btn" type="button" onclick="doImportSonglist()">导入歌单到电视</button>
+      <button class="btn" type="button" onclick="doImportSonglist()">导入歌单到车机</button>
       <p id="songlistMsg" class="msg"></p>
       <div class="import-tips">
         <div class="import-tips-title">导入注意事项</div>
@@ -1146,7 +1146,7 @@
       <div id="slList"><p class="empty">加载中…</p></div>
       <button class="btn" type="button" onclick="saveSonglists()">保存改名</button>
       <p id="renameMsg" class="msg"></p>
-      <p class="hint">改完名称后点「保存改名」，电视端「歌单」页立即可见；删除歌单会立即生效且不可恢复。</p>
+      <p class="hint">改完名称后点「保存改名」，车机端「歌单」页立即可见；删除歌单会立即生效且不可恢复。</p>
     </div>
   </section>
 
@@ -1154,7 +1154,7 @@
   <section id="pane-sources" class="tab-pane">
     <div class="page-head">
       <h1 class="page-title">音源</h1>
-      <p class="page-sub">管理电视已装音源，或通过链接与脚本导入新音源</p>
+      <p class="page-sub">管理车机已装音源，或通过链接与脚本导入新音源</p>
     </div>
 
     <div class="card">
@@ -1173,7 +1173,7 @@
       <input id="srcUrl" class="field" placeholder="https://example.com/source.js" autocapitalize="off" autocorrect="off">
       <label class="field-label" for="srcScript">方式二：直接粘贴音源 JS 脚本内容</label>
       <textarea id="srcScript" class="field code" placeholder="// 粘贴完整音源 JS 脚本"></textarea>
-      <button class="btn" type="button" onclick="doImport()">导入到电视</button>
+      <button class="btn" type="button" onclick="doImport()">导入到车机</button>
       <p id="importMsg" class="msg"></p>
     </div>
   </section>
@@ -1196,10 +1196,10 @@
         <b>首次同步：请选择歌单同步方式</b>
         <p class="hint" style="margin:6px 0 0">合并 = 两边歌单都保留（区别仅在排列顺序）；覆盖 = 被覆盖方歌单将被替换。60 秒未选自动取消。</p>
         <div class="sync-mode-actions">
-          <button class="btn" type="button" onclick="chooseSyncMode('merge_local_remote')">合并 · 顺序以电视为主</button>
+          <button class="btn" type="button" onclick="chooseSyncMode('merge_local_remote')">合并 · 顺序以车机为主</button>
           <button class="btn soft-accent" type="button" onclick="chooseSyncMode('merge_remote_local')">合并 · 顺序以电脑为主</button>
-          <button class="btn danger" type="button" onclick="chooseSyncMode('overwrite_local_remote')">覆盖 · 电视 → 电脑</button>
-          <button class="btn danger" type="button" onclick="chooseSyncMode('overwrite_remote_local')">覆盖 · 电脑 → 电视</button>
+          <button class="btn danger" type="button" onclick="chooseSyncMode('overwrite_local_remote')">覆盖 · 车机 → 手机</button>
+          <button class="btn danger" type="button" onclick="chooseSyncMode('overwrite_remote_local')">覆盖 · 手机 → 车机</button>
           <button class="btn ghost" type="button" onclick="chooseSyncMode('cancel')">取消连接</button>
         </div>
       </div>
@@ -1213,7 +1213,7 @@
         <button class="btn ghost" type="button" onclick="disconnectSync()">断开同步</button>
       </div>
       <p id="syncMsg" class="msg"></p>
-      <p class="hint">⚠ 同步开启后，<b>删除歌单/歌曲会同步到另一端</b>，操作前建议先备份。收起电视二维码不会断开本页连接；彻底关闭请在电视设置页长按「手机互联」按钮。</p>
+      <p class="hint">⚠ 同步开启后，<b>删除歌单/歌曲会同步到另一端</b>，操作前建议先备份。收起车机二维码不会断开本页连接；彻底关闭请在车机设置页长按「手机互联」按钮。</p>
     </div>
 
     <div class="card">
@@ -1263,7 +1263,7 @@
 </nav>
 
 <script>
-// 鉴权 token：电视端二维码 URL 里带 ?t=xxx，所有 /api/ 请求原样带上（服务端校验，防同网其他设备直连操作）
+// 鉴权 token：车机端二维码 URL 里带 ?t=xxx，所有 /api/ 请求原样带上（服务端校验，防同网其他设备直连操作）
 const TOKEN = new URLSearchParams(location.search).get('t') || ''
 function apiUrl(path) { return TOKEN ? path + '?t=' + encodeURIComponent(TOKEN) : path }
 
@@ -1305,14 +1305,14 @@ function setConnState(ok, text) {
   const pill = document.getElementById('connPill')
   const label = document.getElementById('connText')
   pill.className = ok ? 'conn-pill' : 'conn-pill err'
-  label.textContent = text || (ok ? '已连接电视' : '连接中断')
+  label.textContent = text || (ok ? '已连接车机' : '连接中断')
 }
 
 function checkRespAuth(r) {
   if (r.status === 403) {
     setConnState(false, '二维码已过期，请重扫')
   } else if (r.ok) {
-    setConnState(true, '已连接电视')
+    setConnState(true, '已连接车机')
   }
 }
 
@@ -1346,6 +1346,7 @@ function switchTab(tab, opts) {
   } else if (tab === 'more') {
     pollSyncStatus()
     pollLogs()
+    startLogPolling()
   }
 }
 
@@ -1355,7 +1356,7 @@ function resolveInitialTab() {
   return 'sources'
 }
 
-// ===== Tab 1：远程搜歌 + 电视搜索历史双向同步 =====
+// ===== Tab 1：远程搜歌 + 车机搜索历史双向同步 =====
 const searchInputEl = document.getElementById('remoteSearchKw')
 const searchClearBtn = document.getElementById('searchClearBtn')
 
@@ -1421,17 +1422,17 @@ async function loadSearchHistory(showFeedback) {
     const d = await r.json()
     if (seq !== historyReqSeq) return
     renderSearchHistory((d && d.history) || [])
-    if (showFeedback) showToast('已同步电视搜索历史')
+    if (showFeedback) showToast('已同步车机搜索历史')
   } catch (e) {
     if (seq !== historyReqSeq) return
-    setConnState(false, '未连接到电视')
+    setConnState(false, '未连接到车机')
     if (showFeedback) showToast('网络错误，请确认在同一局域网', true)
   }
 }
 
 async function clearRemoteSearchHistory() {
   if (!currentSearchHistory.length) return
-  if (!confirm('确定清空电视端的全部搜索历史吗？')) return
+  if (!confirm('确定清空车机端的全部搜索历史吗？')) return
   const msgEl = document.getElementById('searchMsg')
   historyReqSeq += 1
   try {
@@ -1451,12 +1452,12 @@ async function clearRemoteSearchHistory() {
     }
     historyReqSeq += 1
     renderSearchHistory([])
-    msgEl.textContent = '已清空电视端搜索历史'
+    msgEl.textContent = '已清空车机端搜索历史'
     msgEl.className = 'msg'
-    showToast('已清空电视端搜索历史')
+    showToast('已清空车机端搜索历史')
   } catch (e) {
-    setConnState(false, '未连接到电视')
-    msgEl.textContent = '网络错误，请确认与电视在同一局域网'
+    setConnState(false, '未连接到车机')
+    msgEl.textContent = '网络错误，请确认与车机在同一局域网'
     msgEl.className = 'msg err'
     showToast('清空失败：网络错误', true)
   }
@@ -1471,7 +1472,7 @@ async function doRemoteSearch(overrideKw) {
     searchInputEl.focus()
     return
   }
-  msgEl.textContent = '正在推送到电视…'
+  msgEl.textContent = '正在推送到车机…'
   msgEl.className = 'msg'
   try {
     const r = await fetch(apiUrl('/api/search'), {
@@ -1488,15 +1489,15 @@ async function doRemoteSearch(overrideKw) {
       showToast(errText, true)
       return
     }
-    msgEl.textContent = '已推送「' + keyword + '」到电视搜索'
+    msgEl.textContent = '已推送「' + keyword + '」到车机搜索'
     msgEl.className = 'msg'
-    showToast('已推送「' + keyword + '」到电视')
-    // 电视端记录搜索历史后回拉一次快照，让手机端「最近搜索」实时跟上
+    showToast('已推送「' + keyword + '」到车机')
+    // 车机端记录搜索历史后回拉一次快照，让手机端「最近搜索」实时跟上
     setTimeout(() => loadSearchHistory(false), 500)
     setTimeout(() => loadSearchHistory(false), 1300)
   } catch (e) {
-    setConnState(false, '未连接到电视')
-    msgEl.textContent = '网络错误，请确认与电视在同一局域网'
+    setConnState(false, '未连接到车机')
+    msgEl.textContent = '网络错误，请确认与车机在同一局域网'
     msgEl.className = 'msg err'
     showToast('网络错误，请检查局域网', true)
   }
@@ -1510,9 +1511,21 @@ searchInputEl.addEventListener('keydown', function (e) {
   }
 })
 
-// ===== 运行日志控制台（仅在「更多」Tab 激活时轮询，节省电视盒资源） =====
+// ===== 运行日志控制台（仅在「更多」Tab 激活时轮询，节省车机资源） =====
 let logPaused = false
 let logLines = []
+let logTimer = null
+function startLogPolling() {
+  stopLogPolling()
+  pollLogs()
+  logTimer = setInterval(pollLogs, 2000)
+}
+function stopLogPolling() {
+  if (logTimer) {
+    clearInterval(logTimer)
+    logTimer = null
+  }
+}
 async function pollLogs() {
   if (logPaused) return
   try {
@@ -1522,7 +1535,7 @@ async function pollLogs() {
     if (Array.isArray(d)) {
       logLines = d
       const box = document.getElementById('logBox')
-      box.textContent = d.length ? d.slice(-60).join('\n') : '暂无日志——操作一下电视端或导入功能后回来看'
+      box.textContent = d.length ? d.slice(-60).join('\n') : '暂无日志——操作一下车机端或导入功能后回来看'
       box.scrollTop = box.scrollHeight
       document.getElementById('logState').textContent = d.length + ' 条 · ' + new Date().toLocaleTimeString()
     }
@@ -1596,7 +1609,7 @@ async function doImport() {
       showToast(d.message || '提交失败', true)
     }
   } catch (e) {
-    setConnState(false, '未连接到电视')
+    setConnState(false, '未连接到车机')
     showMsg('网络错误，请重试', true)
   }
 }
@@ -1681,7 +1694,7 @@ async function doImportSonglist() {
   if (!payload.text.trim() && !payload.fileText.trim() && !payload.fileBase64) {
     return showSonglistMsg('请粘贴链接或歌单清单，或者选择一个文件', true)
   }
-  showSonglistMsg('正在提交到电视…')
+  showSonglistMsg('正在提交到车机…')
   try {
     const r = await fetch(apiUrl('/api/songlist'), {
       method: 'POST',
@@ -1696,14 +1709,14 @@ async function doImportSonglist() {
       document.getElementById('slFileTitle').textContent = '点此选择文件（.json / .lxmc / .txt / .zip）'
       document.getElementById('slFileSub').textContent = '最大 20MB，支持洛雪整包备份 lx_list.lxmc'
       document.getElementById('slName').value = ''
-      showSonglistMsg('已提交，请查看电视上的导入结果')
-      showToast('歌单已提交到电视')
+      showSonglistMsg('已提交，请查看车机上的导入结果')
+      showToast('歌单已提交到车机')
       setTimeout(() => loadSonglists(true), 1200)
     } else {
       showSonglistMsg((d && d.message) || '提交失败', true)
     }
   } catch (e) {
-    setConnState(false, '未连接到电视')
+    setConnState(false, '未连接到车机')
     showSonglistMsg('网络错误，请重试', true)
   }
 }
@@ -1730,15 +1743,15 @@ async function doSubmitQqCookie() {
     checkRespAuth(r)
     const d = await r.json()
     if (d && d.ok) {
-      msgEl.textContent = '已发送，电视正在保存 Cookie'
+      msgEl.textContent = '已发送，车机正在保存 Cookie'
       msgEl.className = 'msg'
-      showToast('Cookie 已发送到电视')
+      showToast('Cookie 已发送到车机')
     } else {
       msgEl.textContent = (d && d.message) || '发送失败'
       msgEl.className = 'msg err'
     }
   } catch (e) {
-    setConnState(false, '未连接到电视')
+    setConnState(false, '未连接到车机')
     msgEl.textContent = '网络错误，请重试'
     msgEl.className = 'msg err'
   }
@@ -1762,15 +1775,15 @@ async function submitCookie(inputId, msgId, apiPath, platformName) {
     checkRespAuth(r)
     const d = await r.json()
     if (d && d.ok) {
-      msgEl.textContent = '已发送，电视正在保存 Cookie'
+      msgEl.textContent = '已发送，车机正在保存 Cookie'
       msgEl.className = 'msg'
-      showToast(platformName + ' Cookie 已发送到电视')
+      showToast(platformName + ' Cookie 已发送到车机')
     } else {
       msgEl.textContent = (d && d.message) || '发送失败'
       msgEl.className = 'msg err'
     }
   } catch (e) {
-    setConnState(false, '未连接到电视')
+    setConnState(false, '未连接到车机')
     msgEl.textContent = '网络错误，请重试'
     msgEl.className = 'msg err'
   }
@@ -1808,7 +1821,7 @@ function renderSonglists(lists) {
   const box = document.getElementById('slList')
   slOriginal = {}
   if (!lists.length) {
-    box.innerHTML = '<p class="empty">电视上还没有自建歌单，先新建或导入一个吧</p>'
+    box.innerHTML = '<p class="empty">车机上还没有自建歌单，先新建或导入一个吧</p>'
     return
   }
   box.innerHTML = ''
@@ -1859,7 +1872,7 @@ async function loadSonglists(silent) {
     renderSonglists(lists)
     if (!silent) showRenameMsg(lists.length ? '已读取 ' + lists.length + ' 个歌单' : '')
   } catch (e) {
-    const detail = (e && e.message) ? e.message : '请确认电视端与手机在同一局域网'
+    const detail = (e && e.message) ? e.message : '请确认车机端与手机在同一局域网'
     showRenameMsg('读取失败：' + detail, true)
   }
 }
@@ -1884,7 +1897,7 @@ async function createSonglist() {
       throw new Error((d && d.message) ? d.message : ('HTTP ' + r.status))
     }
     input.value = ''
-    showRenameMsg('已新建歌单「' + name + '」，电视端「歌单」立即可见')
+    showRenameMsg('已新建歌单「' + name + '」，车机端「歌单」立即可见')
     showToast('已新建歌单「' + name + '」')
     await new Promise(resolve => setTimeout(resolve, 700))
     await loadSonglists(true)
@@ -1899,7 +1912,7 @@ async function confirmApplied(check, okText) {
   try {
     lists = await fetchSonglists()
   } catch (e) {
-    showRenameMsg('已提交，但读不到电视端结果，请查看电视屏幕提示', true)
+    showRenameMsg('已提交，但读不到车机端结果，请查看车机屏幕提示', true)
     return
   }
   if (check(lists)) {
@@ -1907,12 +1920,12 @@ async function confirmApplied(check, okText) {
     showRenameMsg(okText)
     showToast(okText)
   } else {
-    showRenameMsg('电视端暂未回写，请确认手机互联保持开启后重试', true)
+    showRenameMsg('车机端暂未回写，请确认手机互联保持开启后重试', true)
   }
 }
 
 async function removeSonglist(id, name) {
-  if (!confirm('确定删除歌单「' + name + '」吗？歌单和它里面的歌曲都会从电视上移除，无法恢复。')) return
+  if (!confirm('确定删除歌单「' + name + '」吗？歌单和它里面的歌曲都会从车机上移除，无法恢复。')) return
   showRenameMsg('正在删除…')
   try {
     const r = await fetch(apiUrl('/api/songlist-remove'), {
@@ -1926,7 +1939,7 @@ async function removeSonglist(id, name) {
       showRenameMsg((d && d.message) || '删除失败', true)
       return
     }
-    await confirmApplied(lists => !lists.some(item => item.id === id), '已删除，电视端「歌单」已更新')
+    await confirmApplied(lists => !lists.some(item => item.id === id), '已删除，车机端「歌单」已更新')
   } catch (e) {
     showRenameMsg('网络错误，请重试', true)
   }
@@ -1974,7 +1987,7 @@ async function exportSonglist(id) {
         return
       }
     }
-    showRenameMsg('电视端没有响应，请确认手机互联正常后重试', true)
+    showRenameMsg('车机端没有响应，请确认手机互联正常后重试', true)
   } catch (e) {
     showRenameMsg('网络错误，请重试', true)
   }
@@ -2008,7 +2021,7 @@ async function saveSonglists() {
     }
     await confirmApplied(
       lists => renames.every(item => lists.some(list => list.id === item.id && list.name === item.name)),
-      '已生效，电视端「歌单」已更新'
+      '已生效，车机端「歌单」已更新'
     )
   } catch (e) {
     showRenameMsg('网络错误，请重试', true)
@@ -2103,8 +2116,8 @@ async function disconnectSync() {
 }
 
 async function chooseSyncMode(mode) {
-  if (mode === 'overwrite_local_remote' && !confirm('确认用【电视】的歌单覆盖【电脑】？\n电脑端的歌单会被替换成电视上的内容（建议先在电脑端备份）。')) return
-  if (mode === 'overwrite_remote_local' && !confirm('确认用【电脑】的歌单覆盖【电视】？\n电视端的歌单会被替换成电脑上的内容。')) return
+  if (mode === 'overwrite_local_remote' && !confirm('确认用【车机】的歌单覆盖【手机】？\n电脑端的歌单会被替换成车机上的内容（建议先在电脑端备份）。')) return
+  if (mode === 'overwrite_remote_local' && !confirm('确认用【手机】的歌单覆盖【车机】？\n车机端的歌单会被替换成电脑上的内容。')) return
   try {
     const r = await fetch(apiUrl('/api/sync-mode'), {
       method: 'POST',

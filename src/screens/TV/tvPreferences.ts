@@ -7,15 +7,9 @@
  */
 
 import {
-  resolveTVFullscreenLyricSize,
-  TV_FULLSCREEN_LYRIC_SIZE_OPTIONS,
-  type TVFullscreenLyricSize,
 } from './fullscreenLyricScale'
 
 export {
-  resolveTVFullscreenLyricSize,
-  TV_FULLSCREEN_LYRIC_SIZE_OPTIONS,
-  type TVFullscreenLyricSize,
 }
 
 export type TVStartupTab = 'home' | 'new' | 'mylist' | 'search' | 'preferences' | 'settings'
@@ -79,13 +73,9 @@ export const TV_STARTUP_TAB_OPTIONS: ReadonlyArray<{ id: TVStartupTab, label: st
 
 export type TVPreferenceKey =
   | 'tv.themeMode'
-  | 'tv.fullscreenLyricSize'
-  | 'tv.showPlayerSource'
   | 'tv.backgroundPlay'
   | 'tv.showHomeQuickCards'
   | 'tv.homeQuickSlots'
-  | 'tv.showTouchBackButton'
-  | 'tv.searchSystemIme'
   | 'tv.startupTab'
   | 'tv.rememberLastSource'
   | 'tv.autoCheckUpdate'
@@ -94,7 +84,7 @@ export type TVPreferenceKey =
 
 export interface TVPreferenceItem {
   key: TVPreferenceKey
-  kind?: 'switch' | 'themeMode' | 'startupTab' | 'fullscreenLyricSize' | 'homeQuickSlots'
+  kind?: 'switch' | 'themeMode' | 'startupTab' | 'homeQuickSlots'
   title: string
   desc: string
   onLabel?: string
@@ -118,23 +108,12 @@ export const TV_PREFERENCE_GROUPS: TVPreferenceGroup[] = [
         key: 'tv.themeMode',
         kind: 'themeMode',
         title: '全局界面主题',
-        desc: '控制整个软件（含开机动画、首页、音乐馆、歌单、搜索、设置与播放页）的外观模式，支持深色、浅色、跟随系统、按时间自动切换，或跟随大灯（需 Tasker 转发大灯广播）',
-      },
-      {
-        key: 'tv.fullscreenLyricSize',
-        kind: 'fullscreenLyricSize',
-        title: '全屏歌词字号',
-        desc: '控制播放页全屏歌词的文字大小（全屏歌词中也可按 ↓ 或菜单键随时调节，实时生效）；特大与巨幕自动切为 3 行防裁切',
-      },
-      {
-        key: 'tv.showPlayerSource',
-        title: '播放页显示音源标识',
-        desc: '在歌手名后展示来源名称（已优化自定义音源名，不再显示内部编号）；关闭后彻底隐藏',
+        desc: '控制整个软件（含开机动画、首页、音乐馆、歌单、搜索、设置）的外观模式，支持深色、浅色、跟随系统、按时间自动切换，或跟随大灯（需 Tasker 转发大灯广播）',
       },
       {
         key: 'tv.backgroundPlay',
         title: '后台继续播放',
-        desc: '开启后按 Home 键回到电视桌面仍保持音乐播放；关闭则切后台自动暂停',
+        desc: '开启后按 Home 键回到桌面仍保持音乐播放；关闭则切后台自动暂停',
       },
     ],
   },
@@ -153,23 +132,6 @@ export const TV_PREFERENCE_GROUPS: TVPreferenceGroup[] = [
         kind: 'homeQuickSlots',
         title: '自定义 4 张快捷卡片跳转页面',
         desc: '选中下方任意位置按 OK 更换目标页面（若与已有位置重复会自动互换），长按 OK 可一键恢复默认',
-      },
-    ],
-  },
-  {
-    id: 'control_device',
-    title: '操控与设备适配',
-    subtitle: '面向触屏设备（平板 / 车机）与电视自带输入法的兼容开关',
-    items: [
-      {
-        key: 'tv.showTouchBackButton',
-        title: '触屏返回按钮（平板 / 车机模式）',
-        desc: '开启后在播放页与各二级页左上角常驻「返回」按钮，无遥控器也能顺畅退回上级界面',
-      },
-      {
-        key: 'tv.searchSystemIme',
-        title: '搜索框调用电视自带输入法',
-        desc: '开启后遥控器可选中搜索框按 OK 唤起系统输入法（默认关闭走内置键盘，搜索页亦支持手机扫码输歌）',
       },
     ],
   },
@@ -209,11 +171,13 @@ export const TV_PREFERENCE_GROUPS: TVPreferenceGroup[] = [
 ]
 
 const DEFAULT_PLATFORM_LABELS: Record<string, string> = {
-  kw: 'KW',
-  kg: 'KG',
-  tx: 'TX',
-  wy: 'WY',
-  mg: 'MG',
+  // 车机（v1.9.79）：音源标签从拼音缩写改成中文名，车机上更容易辨认。
+  // 原缩写 KW/KG/TX/WY/MG 需要用户自己记住对应关系，中文名一目了然。
+  kw: '酷我',
+  kg: '酷狗',
+  tx: 'QQ音乐',
+  wy: '网易云',
+  mg: '咪咕',
   local: '本地',
   tv_preset_juhe: '聚合音源',
   tv_preset_huibq: 'Huibq · 音源',

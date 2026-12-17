@@ -162,6 +162,8 @@ function TVMyList({
     })
   }, [])
   const [gridMetrics, setGridMetrics] = useState(() => computeInitialGrid(windowWidth))
+  // 车机（v1.9.89）：歌单卡片分批渲染的可见数量，滚到底部再追加 12 个
+  const [visibleSonglistCount, setVisibleSonglistCount] = useState(12)
   const gridCols = gridMetrics.cols
   const gridCardWidth = gridMetrics.cardWidth
   useEffect(() => {
@@ -369,7 +371,14 @@ function TVMyList({
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.content}
       scrollEventThrottle={16}
-      onScroll={(e) => { scrollYRef.current = e.nativeEvent.contentOffset.y }}
+          onScroll={(e) => {
+            scrollYRef.current = e.nativeEvent.contentOffset.y
+            // 车机（v1.9.89）：滚动到接近底部时追加更多卡片
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+            if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 400) {
+              setVisibleSonglistCount(prev => (prev < userSonglists.length ? prev + 12 : prev))
+            }
+          }}
       onLayout={(e) => { viewportHRef.current = e.nativeEvent.layout.height }}
     >
       <View style={styles.header}>
@@ -442,7 +451,13 @@ function TVMyList({
                     onLayout={(e) => { recordCardBox('mylist_love', e.nativeEvent.layout.y, e.nativeEvent.layout.height) }}
                     {...cardNav(0, 'mylist_love')}
                   />
-                  {userSonglists.map((item, index) => {
+                  {/* 车机（v1.9.89）：歌单卡片分批渲染，避免几十个卡片一次性全建出来。
+                   *
+                   * 原来这里是 userSonglists.map(...) 全量渲染，ScrollView 里每张卡片
+                   * 都要建 TVPosterCard + 封面图 + 焦点节点。歌单一多（20+）时首帧明显卡顿，
+                   * 且这些卡片全部常驻内存。
+                   * 现在只渲染前 visibleSonglistCount 个，滚动到底部自动追加。 */}
+                  {userSonglists.slice(0, visibleSonglistCount).map((item, index) => {
                     const key = `mylist_${item.id}`
                     return (
                       <TVPosterCard

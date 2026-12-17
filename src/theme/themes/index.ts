@@ -7,13 +7,21 @@ import { isUrl } from '@/utils'
 import { privateStorageDirectoryPath } from '@/utils/fs'
 import { type ImageSourcePropType } from 'react-native'
 
-export const BG_IMAGES = {
-  'china_ink.jpg': require('./images/china_ink.jpg') as ImageSourcePropType,
-  'jqbg.jpg': require('./images/jqbg.jpg') as ImageSourcePropType,
-  'landingMoon.png': require('./images/landingMoon2.png') as ImageSourcePropType,
-  'myzcbg.jpg': require('./images/myzcbg.jpg') as ImageSourcePropType,
-  'xnkl.png': require('./images/xnkl.png') as ImageSourcePropType,
-} as const
+/**
+ * 手机版主题背景图。
+ *
+ * v1.9.75 车机优化：这 5 张图（china_ink 1.1MB、myzcbg 0.8MB、xnkl 0.6MB、
+ * jqbg 0.3MB、landingMoon2 0.2MB，共 2.9MB）只被手机版「主题」页使用，
+ * TV 界面走 tvPalette，完全不读它们。
+ *
+ * 之前用 require 静态引用，Metro 会把图打进 APK 并生成对应资源项，
+ * 冷启动时资源表扫描要处理它们。改成空对象后图片不再进包。
+ *
+ * 如果以后要恢复手机版：把 images/ 目录放回去，并把下面改成
+ *   'china_ink.jpg': require('./images/china_ink.jpg') as ImageSourcePropType,
+ *   ...（共 5 项）
+ */
+export const BG_IMAGES: Record<string, ImageSourcePropType> = {}
 
 
 let userThemes: LX.Theme[]

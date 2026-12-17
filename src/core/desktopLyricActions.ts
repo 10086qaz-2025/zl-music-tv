@@ -1,6 +1,6 @@
 import { DeviceEventEmitter } from 'react-native'
 import { togglePlay, playNext, playPrev } from '@/core/player/player'
-import { toggleDesktopLyricLock } from '@/core/desktopLyric'
+import { hideDesktopLyric, toggleDesktopLyricLock } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -35,6 +35,13 @@ const handleAction = (action: string) => {
       void toggleDesktopLyricLock(true)
       updateSetting({ 'desktopLyric.isLock': true })
       showTVToast('桌面歌词已锁定，点歌词可解锁')
+      break
+    // 车机（v1.9.87）：操作条新增「关闭歌词」。
+    // 旧版没有这个按钮，用户只能进设置页关，非常反人类。
+    case 'close':
+      void hideDesktopLyric()
+      updateSetting({ 'desktopLyric.enable': false })
+      showTVToast('桌面歌词已关闭')
       break
     default:
       break

@@ -1,13 +1,11 @@
 import { test, eq } from './harness'
 import {
   DEFAULT_TV_HOME_QUICK_SLOTS,
-  TV_FULLSCREEN_LYRIC_SIZE_OPTIONS,
   TV_HOME_QUICK_SLOT_OPTIONS,
   TV_PREFERENCE_GROUPS,
   TV_STARTUP_TAB_OPTIONS,
   resolvePlayerSourceLabel,
   resolveStartupTabAction,
-  resolveTVFullscreenLyricSize,
   resolveTVHomeQuickSlots,
   resolveTVStartupApiSource,
   resolveTVStartupTab,
@@ -19,6 +17,8 @@ import {
 import {
   getFullscreenLyricMetrics,
   stepTVFullscreenLyricSize,
+  TV_FULLSCREEN_LYRIC_SIZE_OPTIONS,
+  resolveTVFullscreenLyricSize,
 } from '../src/screens/TV/fullscreenLyricScale'
 import {
   normalizeTVThemeMode,

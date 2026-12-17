@@ -143,6 +143,9 @@ function TVSettings({
   const desktopLyricOn = useSettingValue('desktopLyric.enable')
   const lyricRowFocus = useTVFocusRef()
   const soundEffectRowFocus = useTVFocusRef()
+  const lowPowerRowFocus = useTVFocusRef()
+  // 车机（v1.9.90）：低配模式常驻，不再读设置项
+  const lowPowerMode = true
   const [onlineAccounts, setOnlineAccounts] = useState('')
   const [onlineLoggedCount, setOnlineLoggedCount] = useState(0)
   const qqRowFocus = useTVFocusRef()
@@ -304,7 +307,7 @@ function TVSettings({
   }, [updateProgressText, updateStatus])
 
   // 视口感知最小滚动：小屏或文案展开时保证「整张卡片（标题 + 说明 + 右侧胶囊）」一起完整入屏，杜绝裁切
-  const revealSettingRow = useCallback((rowKey: 'source' | 'quality' | 'qq' | 'lyric' | 'soundEffect' | 'lan' | 'cache' | 'font' | 'update') => {
+  const revealSettingRow = useCallback((rowKey: 'source' | 'quality' | 'qq' | 'lyric' | 'soundEffect' | 'lowPower' | 'lan' | 'cache' | 'font' | 'update') => {
     const scroller = scrollRef.current
     if (!scroller) return
     if (rowKey === 'source') {
@@ -862,30 +865,14 @@ function TVSettings({
     })
   }
 
-  /** v1.9.55：长按跳浏览器——手机互联直接打开局域网管理页，免扫码；
-   *  服务未启动时自动启动（扫码打不开时也可用浏览器兜底测试） */
+  /** v1.9.60：长按跳浏览器——直接打开局域网管理页（车机本机访问，host 用 127.0.0.1）。
+   *  不依赖 Wi-Fi/热点：即使没连热点也能在车机浏览器操作，作为扫码打不开时的兜底。
+   *  服务未启动时自动启动。 */
   const handleOpenLanUrlInBrowser = async() => {
     let url = tvLanSession.url || qrUrl
     if (!url) {
       try {
         const session = await startTvLanSession()
-        if (session.noNetwork) {
-          showTVDialog({
-            title: '未检测到网络',
-            message: '电视当前没有可用的 WiFi/热点连接。请先让车机连上手机热点（WiFi），连上后点「重试」。',
-            buttons: [
-              {
-                label: '重试',
-                tone: 'primary',
-                onPress: () => {
-                  void stopTvLanSession().then(() => { void handleOpenLanUrlInBrowser() })
-                },
-              },
-              { label: '关闭' },
-            ],
-          })
-          return
-        }
         url = session.url
       } catch (err: unknown) {
         const detail = err instanceof Error ? err.message : ''
@@ -897,7 +884,9 @@ function TVSettings({
         return
       }
     }
-    Linking.openURL(url).catch(() => {
+    // 本机浏览器访问自己的服务：host 换成 127.0.0.1，保留端口与 token
+    const localUrl = url.replace(/^https?:\/\/[^:\/]+/, 'http://127.0.0.1')
+    Linking.openURL(localUrl).catch(() => {
       showTVToast('打开浏览器失败，请手动扫码访问')
     })
   }
@@ -1006,6 +995,7 @@ function TVSettings({
   const qqRowHandle = qqRowFocus.getNodeHandle() ?? undefined
   const lyricRowHandle = lyricRowFocus.getNodeHandle() ?? undefined
   const soundEffectRowHandle = soundEffectRowFocus.getNodeHandle() ?? undefined
+  const lowPowerRowHandle = lowPowerRowFocus.getNodeHandle() ?? undefined
   const lanRowHandle = lanRowFocus.getNodeHandle() ?? undefined
   const cacheRowHandle = cacheRowFocus.getNodeHandle() ?? undefined
   const fontRowHandle = fontRowFocus.getNodeHandle() ?? undefined
@@ -1116,7 +1106,7 @@ function TVSettings({
                         <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
                           音乐音质
                         </TVText>
-                        <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={1}>
+                        <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
                           逐首自动匹配 · 不支持自动降档 · 失败换源
                         </TVText>
                       </View>
@@ -1258,7 +1248,7 @@ function TVSettings({
                   onTVFocusChange={focused => { if (focused) revealSettingRow('soundEffect') }}
                   onPress={() => { setSoundEffectModalVisible(true) }}
                   nextFocusUp={lyricRowHandle}
-                  nextFocusDown={lanRowHandle}
+                  nextFocusDown={lowPowerRowHandle}
                   nextFocusLeft={soundEffectRowHandle}
                   nextFocusRight={soundEffectRowHandle}
                 >
@@ -1296,6 +1286,7 @@ function TVSettings({
                 </Focusable>
               </View>
 
+
               <View onLayout={event => { rowBoxRef.current.lan = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
                 <Focusable
                   ref={lanRowFocus.ref as any}
@@ -1311,7 +1302,7 @@ function TVSettings({
                     else void handleOpenLanImport()
                   }}
                   onLongPress={handleOpenLanUrlInBrowser}
-                  nextFocusUp={soundEffectRowHandle}
+                  nextFocusUp={lowPowerRowHandle}
                   nextFocusDown={cacheRowHandle ?? updateRowHandle}
                   nextFocusLeft={lanRowHandle}
                   nextFocusRight={lanRowHandle}
@@ -1600,7 +1591,7 @@ function TVSettings({
           </View>
           <TVText variant="body" color="#F7F8FB" style={styles.qrOverlayHint}>手机扫码打开页面，可导入音源/歌单、新建歌单、配置数据同步或远程搜歌</TVText>
           <TVText variant="caption" color="rgba(247,248,251,0.72)" style={styles.qrUrlText} numberOfLines={2}>{qrUrl}</TVText>
-          <TVText variant="caption" color={tvColors.warn} style={styles.qrOverlayHint}>⚠ 手机与电视需同一局域网 · 按 OK / 返回键或轻点屏幕收起二维码（设置页长按「手机互联」可在浏览器直接打开本页；断开连接请在二维码页面长按 OK）</TVText>
+          <TVText variant="caption" color={tvColors.warn} style={styles.qrOverlayHint}>⚠ 手机与车机需同一局域网 · 按 OK / 返回键或轻点屏幕收起二维码（设置页长按「手机互联」可在浏览器直接打开本页；断开连接请在二维码页面长按 OK）</TVText>
         </Pressable>
       ) : null}
     </>
@@ -1663,10 +1654,16 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     fontWeight: '900',
   },
   // 二维码居中弹层：全屏遮罩 + 中央白卡（elevation 严格低于 TVDialog=48，防止长按关闭确认框被遮挡）
-  qrOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,3,8,0.92)', alignItems: 'center', justifyContent: 'center', zIndex: 900, elevation: 24, gap: tvSize(18), paddingHorizontal: tvSize(80) },
-  qrCard: { backgroundColor: '#FFFFFF', borderRadius: tvSize(24), padding: tvSize(28), elevation: 26 },
-  qrBigImage: { width: tvSize(420), height: tvSize(420) },
-  qrOverlayHint: { textAlign: 'center' },
+    // 车机（v1.9.89）：二维码弹层压缩，避免文字被裁。
+  //
+  // 原配置：二维码 420dp + gap 18 + 三行提示文字，在 720dp 高的车机屏上
+  // 加上 padding 后总高超出屏幕，底部那行「手机与车机需同一局域网…」被裁掉
+  // （用户反馈「扫描二维码底下的字显示不全」）。
+  // 现在二维码缩到 340dp、间距收紧，并给提示文字限制行数，确保完整可见。
+  qrOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,3,8,0.92)', alignItems: 'center', justifyContent: 'center', zIndex: 900, elevation: 24, gap: tvSize(10), paddingHorizontal: tvSize(60), paddingVertical: tvSize(16) },
+  qrCard: { backgroundColor: '#FFFFFF', borderRadius: tvSize(20), padding: tvSize(18), elevation: 26 },
+  qrBigImage: { width: tvSize(340), height: tvSize(340) },
+  qrOverlayHint: { textAlign: 'center', paddingHorizontal: tvSize(20) },
   qrUrlText: { textAlign: 'center', marginTop: tvSize(6) },
 }
 

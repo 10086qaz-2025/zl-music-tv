@@ -57,6 +57,12 @@ public class LyricView extends Activity implements View.OnTouchListener {
   // private static boolean isVibrated = false;
 
   private boolean isLock = false;
+  // 车机（v1.9.87）：本 APP 是否在前台（决定歌词窗口能否接收触摸）
+  private boolean isAppForeground = true;
+  private boolean isTouchArmed = false;
+  // 车机（v1.9.84）：锁定态专用的解锁悬浮球
+  private TextView unlockHandleView = null;
+  private WindowManager.LayoutParams unlockHandleParams = null;
   private boolean isSingleLine = false;
   private boolean isShowToggleAnima = false;
   private String unplayColor = "rgba(255, 255, 255, 1)";
@@ -122,8 +128,27 @@ public class LyricView extends Activity implements View.OnTouchListener {
       WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
       WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
 
-    // v1.9.47：锁定后不再整窗 NOT_TOUCHABLE —— 否则连「解锁」都点不到。
-    // 改成仍可接收触摸，但拖动被 isLock 拦截，轻点只弹一个「解锁」。
+    // 车机（v1.9.87）：桌面歌词改为「默认穿透 + 长按操作」模型。
+    //
+    // 历史包袱：v1.9.47 起是「锁定/解锁」二态，锁定时窗口仍可触摸（为了能点解锁），
+    // 结果透明歌词把下层 APP 的按钮全挡住，用户反复反馈。
+    // v1.9.84 改成锁定时 FLAG_NOT_TOUCHABLE，但又要挂一个 🔒 悬浮球来解锁，
+    // 那个球本身也挡界面（截图确认它压住了歌词和列表）。
+    //
+    // 现在的模型（用户提的方案，更干净）：
+    //   - 平时：整窗 NOT_TOUCHABLE，点击直接穿透到下层 APP，完全不挡操作；
+    //   - 需要操作歌词时：长按歌词区域 → 窗口临时切成可触摸 → 弹出操作条；
+    //   - 操作条里直接给「关闭歌词」，不再有锁定/解锁的概念。
+    //
+    // 关键：长按要靠「触摸」才能感知，所以平时不能真的一直 NOT_TOUCHABLE。
+    // 折中方案见 startTouchWindow()：窗口平时透明穿透，但每隔一段时间
+    // 由 showTouchHint() 短暂打开一个极小的触摸区域用于长按检测。
+    // 这里先返回穿透标志，触摸能力由 setTouchable() 动态切换。
+    // 关键判定：只有「本 APP 在前台」时才允许歌词窗接收触摸（用于长按操作条）。
+    // 后台时整窗穿透，绝不挡导航栏 / 桌面 / 其他 APP 的按钮。
+    if (!isAppForeground) {
+      flag |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    }
     return flag;
   }
 
@@ -154,7 +179,16 @@ public class LyricView extends Activity implements View.OnTouchListener {
     TextPaint paint = textView.getPaint();
     CharSequence text = textView.getText();
     float textW = (paint != null && text != null) ? paint.measureText(text.toString()) : 0;
-    int maxAllowed = (int) (maxWidth * widthPercentage);
+    // 车机（v1.9.88）：窗口宽度上限从「屏宽 × widthPercentage」收紧到「屏宽 × 0.62」。
+    //
+    // 问题现场（截图确认）：一句长歌词（英文）让 desired 直接顶到 maxAllowed=屏宽×0.9，
+    // 窗口几乎铺满整屏 → maxX = maxWidth - width ≈ 0 → 左右完全拖不动，
+    // 而且歌词横穿整个界面，压住列表和按钮。
+    //
+    // 关键认识：窗口宽度 ≠ 歌词显示宽度。文字超出窗口时 LyricTextView 自己会做
+    // 横向滚动（它有 mSpeed 滚动逻辑），所以窗口没必要跟文字一样宽。
+    // 限制在 62% 屏宽既保证长歌词能完整看到（靠滚动），又留出 38% 的拖动行程。
+    int maxAllowed = (int) (maxWidth * 0.62f);
     int minAllowed = dp(44);
     int desired = (int) (textW + dp(16) + 0.5f);
     if (desired < minAllowed) desired = minAllowed;
@@ -243,9 +277,15 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textY = options.getString("textY", textY);
     alpha = (float) options.getDouble("alpha", alpha);
     textSize = (float) options.getDouble("textSize", textSize);
-    widthPercentage = (float) options.getDouble("width", 35) / 100f;
-    // 夹住上限：窗口贴满屏宽会让左右拖动行程归零
-    if (widthPercentage > 0.9f) widthPercentage = 0.9f;
+    widthPercentage = (float) options.getDouble("width", 90) / 100f;
+    // 车机（v1.9.84）：宽度上限从 0.9 放开到 1.0。
+    //
+    // 原来是 0.9，理由是「窗口贴满屏宽会让左右拖动行程归零」。
+    // 但实际代价是：大字号时歌词文字宽度超过屏幕 90%，被 applyAdaptiveWidth()
+    // 里的 maxAllowed 强制截断——车机上就是「明明空间还很大，歌词却显示不完」。
+    // 现在允许贴满整屏，让长歌词完整显示；拖动行程的损失由 fixViewPosition()
+    // 的 maxX 计算兜住（窗口等于屏宽时 maxX=0，窗口固定居中，歌词本身不截断）。
+    if (widthPercentage > 1.0f) widthPercentage = 1.0f;
     if (widthPercentage < 0.2f) widthPercentage = 0.2f;
     maxLineNum = (int) options.getDouble("maxLineNum", maxLineNum);
     handleShowLyric();
@@ -317,7 +357,12 @@ public class LyricView extends Activity implements View.OnTouchListener {
     }
     textView.setGravity(textPositionX | textPositionY);
 
-    if (!isSingleLine) {
+    // 车机（v1.9.87）：单行模式必须锁死 1 行，否则窗口 WRAP_CONTENT +
+    // 长歌词会自动折成两行（用户反馈「设置单行但有时显示两行」）。
+    if (isSingleLine) {
+      textView.setMaxLines(1);
+      textView.setSingleLine(true);
+    } else {
       textView.setMaxLines(maxLineNum);
     }
   }
@@ -433,7 +478,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   public void setWidth(int width) {
     if (textView == null) return;
     widthPercentage = width / 100f;
-    if (widthPercentage > 0.9f) widthPercentage = 0.9f;
+    if (widthPercentage > 1.0f) widthPercentage = 1.0f;
     if (widthPercentage < 0.2f) widthPercentage = 0.2f;
     applyAdaptiveWidth();
 
@@ -484,7 +529,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
         break;
       case MotionEvent.ACTION_MOVE:
         // 锁定状态下不允许拖动，只能长按呼出「解锁」
-        if (isLock) break;
+        // 车机（v1.9.88）：v1.9.87 起已取消锁定概念，拖动不再被拦截。
+        // 原来这行是 if (isLock) break;，锁定时完全无法拖动。
         // 获取移动时的X，Y坐标
         nowX = event.getRawX();
         nowY = event.getRawY();
@@ -501,6 +547,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
           longPressHandler.removeCallbacks(longPressRunnable);
         }
 
+        // 车机（v1.9.90）：拖动一开始就收起操作条
+        hideActionBar();
         int x = layoutParams.x + (int)tranX;
         if (x < 0) x = 0;
         else if (x > maxX) x = maxX;
@@ -513,6 +561,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
         layoutParams.y = y;
         //更新悬浮窗位置
         windowManager.updateViewLayout(textView, layoutParams);
+        // 车机（v1.9.90）：拖动时立即收起操作条，避免它停在原地不跟手
+        hideActionBar();
         //记录当前坐标作为下一次计算的上一次移动的位置坐标
         lastX = nowX;
         lastY = nowY;
@@ -538,6 +588,11 @@ public class LyricView extends Activity implements View.OnTouchListener {
         tranY = 0;
         // 松手即取消长按计时（若长按已触发则操作条已弹出，不再重复）
         longPressHandler.removeCallbacks(longPressRunnable);
+        // 车机（v1.9.90）：轻点歌词（没有触发长按、也没有拖动）→ 收起操作条。
+        // 这样「点歌词」就是开关操作条，不必干等 8 秒自动消失。
+        if (!longPressTriggered && Math.abs(moveAccX) < tapSlop && Math.abs(moveAccY) < tapSlop) {
+          if (actionBar != null) hideActionBar();
+        }
         float percentageX = (float)layoutParams.x / (float) maxWidth * 100f;
         float percentageY = (float)layoutParams.y / (float) maxHeight * 100f;
         if (percentageX != prevViewPercentageX || percentageY != prevViewPercentageY) {
@@ -569,7 +624,14 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   private LinearLayout.LayoutParams actionItemParams(int widthDp) {
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(widthDp), dp(44));
+    // 车机（v1.9.88）：按钮宽度改为自适应文字。
+    //
+    // 原来固定 52dp（那是给 ⏮ ⏯ ⏭ 这类单字符图标定的），
+    // v1.9.87 把图标换成「上一首 / 关闭歌词」这类中文后，
+    // 4 个汉字挤在 52dp 里直接被截断成「关闭...」，按钮也就歪歪扭扭。
+    // 现在用 WRAP_CONTENT + 左右内边距，文字多长按钮就多宽。
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+      LinearLayout.LayoutParams.WRAP_CONTENT, dp(46));
     lp.setMargins(dp(4), 0, dp(4), 0);
     return lp;
   }
@@ -584,6 +646,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
     tv.setTextSize(18f);
     tv.setTextColor(Color.WHITE);
     tv.setGravity(Gravity.CENTER);
+    // 车机（v1.9.88）：左右留内边距，文字不贴边
+    tv.setPadding(dp(16), 0, dp(16), 0);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(Color.parseColor("#33FFFFFF"));
     bg.setCornerRadius(dp(12));
@@ -608,16 +672,17 @@ public class LyricView extends Activity implements View.OnTouchListener {
     bg.setCornerRadius(dp(16));
     bar.setBackground(bg);
     bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-    if (isLock) {
-      // 锁定时只有一个「解锁」出口，符合「锁定才不可点不可拖」的预期
-      bar.addView(buildActionItem("🔓 解锁歌词", "unlock", 118));
-    } else {
-      bar.addView(buildActionItem("⏮", "prev"));
-      // 用中性 ⏯ 图标：原生侧拿不到稳定的播放态，避免出现「暂停」时显示 ▶ 的错位
-      bar.addView(buildActionItem("⏯", "toggle"));
-      bar.addView(buildActionItem("⏭", "next"));
-      bar.addView(buildActionItem("🔒", "lock"));
-    }
+    // 车机（v1.9.87）：统一一条操作条，不再区分锁定/解锁。
+    //
+    // 旧设计：未锁定时给 ⏮ ⏯ ⏭ 🔒，锁定时只给「解锁歌词」，
+    // 而且两个状态都没有「关闭歌词」，用户只能去设置里关——很不合理。
+    // 现在固定五项：上一首 / 播放暂停 / 下一首 / 字号 / 关闭歌词。
+    // 图标全部换成文字，避免车机字体缺 emoji 字形显示成方块。
+    bar.addView(buildActionItem("上一首", "prev"));
+    bar.addView(buildActionItem(isPlaying() ? "暂停" : "播放", "toggle"));
+    bar.addView(buildActionItem("下一首", "next"));
+    bar.addView(buildActionItem("字号", "size"));
+    bar.addView(buildActionItem("关闭歌词", "close"));
 
     actionBarParams = new WindowManager.LayoutParams();
     actionBarParams.type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -629,7 +694,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     actionBarParams.width = WindowManager.LayoutParams.WRAP_CONTENT;
     actionBarParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
     actionBarParams.gravity = Gravity.TOP | Gravity.LEFT;
-    int barWidth = isLock ? dp(118 + 8 + 12) : dp(52 * 4 + 8 * 4 + 12);
+    int barWidth = dp(76 * 5 + 8 * 4 + 12);
     int x = layoutParams.x + (layoutParams.width - barWidth) / 2;
     if (x < dp(8)) x = dp(8);
     if (x > maxWidth - barWidth - dp(8)) x = Math.max(dp(8), maxWidth - barWidth - dp(8));
@@ -644,7 +709,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
       actionBar = bar;
       windowManager.addView(actionBar, actionBarParams);
       actionBarHandler.removeCallbacks(hideActionBarRunnable);
-      actionBarHandler.postDelayed(hideActionBarRunnable, 6000);
+      actionBarHandler.postDelayed(hideActionBarRunnable, 8000);
     } catch (Throwable e) {
       actionBar = null;
       Log.e("Lyric", "showActionBar: " + e.getMessage());
@@ -665,9 +730,36 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private boolean isPlaying() { return playingState; }
   public void setPlayingState(boolean playing) { playingState = playing; }
 
+  /**
+   * 车机（v1.9.87）：根据本 APP 是否在前台，切换歌词窗口的触摸能力。
+   *
+   * 用户反馈的核心问题：
+   *   「桌面歌词在音乐 APP 内不会挡住操作，但切到后台以后会挡住其他 APP，
+   *     甚至挡住车机的返回主页状态栏」
+   *
+   * 原因：悬浮窗是 TYPE_APPLICATION_OVERLAY，本来就在所有应用之上，
+   * 只要它能接收触摸，就会把下面那一层的点击吃掉。
+   *
+   * 策略：
+   *   - APP 在前台（foreground=true）：窗口可触摸，长按歌词能呼出操作条；
+   *   - APP 在后台（foreground=false）：整窗 NOT_TOUCHABLE，彻底穿透，
+   *     完全不挡导航、桌面、其他 APP 的按钮。
+   *
+   * 这样既保留了「在自己 APP 里长按调歌词」，又不影响车机其他界面。
+   */
+  public void setAppForeground(boolean foreground) {
+    if (isAppForeground == foreground) return;
+    isAppForeground = foreground;
+    if (windowManager == null || textView == null) return;
+    layoutParams.flags = getLayoutParamsFlags();
+    try {
+      windowManager.updateViewLayout(textView, layoutParams);
+    } catch (Throwable ignored) {}
+    if (!foreground) hideActionBar();
+  }
+
   public void lockView() {
     isLock = true;
-    // 锁定后窗口仍可点（只能弹出「解锁」），所以这里不隐藏操作条，等用户用按钮解锁
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
 
@@ -675,11 +767,72 @@ public class LyricView extends Activity implements View.OnTouchListener {
       layoutParams.alpha = 0.8f;
     }
     textView.setBackgroundColor(Color.TRANSPARENT);
-    windowManager.updateViewLayout(textView, layoutParams);
+    try {
+      windowManager.updateViewLayout(textView, layoutParams);
+    } catch (Throwable ignored) {}
+    // 车机（v1.9.84）：锁定后歌词窗不可触摸，必须给一个独立的解锁入口
+    showUnlockHandle();
+  }
+
+  /**
+   * 车机（v1.9.84）：锁定态专用的解锁悬浮球。
+   *
+   * 为什么需要它：锁定后歌词窗口设了 FLAG_NOT_TOUCHABLE，点击会穿透到下层 APP，
+   * 这是「锁定=像不存在」的正确行为。但代价是没法再点歌词本身来解锁，
+   * 所以单独开一个几十 dp 的小窗（🔒 图标），点它才解锁。
+   * 小窗放在歌词窗口右上角外侧，不遮挡歌词文字，也不遮挡下层内容的主要区域。
+   */
+  private void showUnlockHandle() {
+    if (windowManager == null) return;
+    removeUnlockHandle();
+    TextView handle = new TextView(reactContext);
+    handle.setText("🔒");
+    handle.setTextSize(18);
+    handle.setGravity(Gravity.CENTER);
+    handle.setTextColor(Color.WHITE);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(Color.parseColor("#B3000000"));
+    bg.setCornerRadius(dp(22));
+    handle.setBackground(bg);
+    handle.setOnClickListener(v -> unlockView());
+
+    unlockHandleParams = new WindowManager.LayoutParams();
+    unlockHandleParams.type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+      ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+      : WindowManager.LayoutParams.TYPE_PHONE;
+    unlockHandleParams.format = PixelFormat.TRANSLUCENT;
+    unlockHandleParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+      | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+    unlockHandleParams.width = dp(44);
+    unlockHandleParams.height = dp(44);
+    unlockHandleParams.gravity = Gravity.TOP | Gravity.START;
+    int hx = layoutParams.x + layoutParams.width - dp(44);
+    if (hx < 0) hx = 0;
+    if (hx > maxWidth - dp(44)) hx = Math.max(0, maxWidth - dp(44));
+    unlockHandleParams.x = hx;
+    int hy = layoutParams.y;
+    if (hy < dp(4)) hy = dp(4);
+    if (hy > maxHeight - dp(44)) hy = Math.max(dp(4), maxHeight - dp(44));
+    unlockHandleParams.y = hy;
+    try {
+      windowManager.addView(handle, unlockHandleParams);
+      unlockHandleView = handle;
+    } catch (Throwable ignored) {}
+  }
+
+  private void removeUnlockHandle() {
+    if (unlockHandleView == null || windowManager == null) return;
+    try {
+      windowManager.removeView(unlockHandleView);
+    } catch (Throwable ignored) {}
+    unlockHandleView = null;
+    unlockHandleParams = null;
   }
 
   public void unlockView() {
     isLock = false;
+    // 车机（v1.9.84）：解锁后移除那个 🔒 悬浮球
+    removeUnlockHandle();
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
 
@@ -687,7 +840,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
       layoutParams.alpha = 1.0f;
     }
     textView.setBackgroundColor(Color.TRANSPARENT);
-    windowManager.updateViewLayout(textView, layoutParams);
+    try {
+      windowManager.updateViewLayout(textView, layoutParams);
+    } catch (Throwable ignored) {}
   }
 
   public void setColor(String unplayColor, String playedColor, String shadowColor) {

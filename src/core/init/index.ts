@@ -96,12 +96,31 @@ export default async() => {
     }
   })()
 
-  await Promise.all([
-    initApiTask,
-    initPlayer(setting).then(() => { bootLog('Player inited.') }),
-    dataInit(setting).then(() => { bootLog('Data inited.') }),
-    initCommonState(setting).then(() => { bootLog('Common State inited.') }),
+  // 车机适配：冷启动关键路径瘦身。
+  //
+  // 原来首页要等「音源 QuickJS 预热 + 播放器恢复 + 歌单数据 + 公共状态」全部完成
+  // 才 pushHomeScreen，MT6735 上这一段要 1.5~3 秒，期间用户只看到开屏遮罩。
+  //
+  // 现在只等「首页渲染必需」的两项（公共状态、歌单数据），
+  // 音源预热和播放器恢复放到后台继续跑——它们只影响「能不能立刻播放」，
+  // 不影响首页骨架先画出来。
+  const backgroundTasks = Promise.all([
+    initApiTask.catch(err => { console.warn('initApiTask failed', err) }),
+    initPlayer(setting)
+      .then(() => { bootLog('Player inited.') })
+      .catch(err => { console.warn('initPlayer failed', err) }),
+    // 公共状态只负责「预加载上次播放歌曲的封面」，不影响首页骨架，
+    // 放后台可以让首页少等一次图片 prefetch。
+    initCommonState(setting)
+      .then(() => { bootLog('Common State inited.') })
+      .catch(err => { console.warn('initCommonState failed', err) }),
   ])
+
+  // 首页必须等：用户歌单（首页「我的歌单」卡片要立刻有数据，否则会先空再跳）
+  await dataInit(setting).then(() => { bootLog('Data inited.') })
+
+  // 不 await：让首页先上屏，这些在后台补完
+  void backgroundTasks
 
   void initSync(setting)
   bootLog('Sync inited.')

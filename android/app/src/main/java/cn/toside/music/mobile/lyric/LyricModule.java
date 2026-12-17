@@ -14,6 +14,12 @@ import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableMap;
 
 public class LyricModule extends ReactContextBaseJavaModule {
+  // 车机（v1.9.87）：给 MainActivity 用——前后台切换时要通知歌词窗口
+  private static LyricModule instance = null;
+  public static Lyric getInstance() {
+    return instance != null ? instance.lyric : null;
+  }
+
   private final ReactApplicationContext reactContext;
   Lyric lyric;
   // final Map<String, Object> constants = new HashMap<>();
@@ -27,6 +33,7 @@ public class LyricModule extends ReactContextBaseJavaModule {
   LyricModule(ReactApplicationContext reactContext) {
     super(reactContext);
     this.reactContext = reactContext;
+    instance = this;
 
     // constants.put("THEME_GREEN", "#07c556");
     // constants.put("THEME_YELLOW", "#fffa12");

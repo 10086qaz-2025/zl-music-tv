@@ -1,7 +1,7 @@
 {
   "name": "zl-music",
-  "version": "1.9.58",
-  "versionCode": 301,
+  "version": "1.9.91",
+  "versionCode": 334,
   "private": true,
   "scripts": {
     "bundle-android": "react-native bundle --platform android --dev true --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res",
@@ -30,7 +30,7 @@
     "sc": "react-native start --reset-cache",
     "build:theme": "node src/theme/themes/createThemes.js",
     "test": "node scripts/run-tests.mjs",
-    "postinstall": "node scripts/patch-track-player.cjs"
+    "postinstall": "node scripts/patch-track-player.cjs && patch-package"
   },
   "engines": {
     "node": ">= 18",

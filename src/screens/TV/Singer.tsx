@@ -828,6 +828,10 @@ function TVSinger({ componentId, payload }: Props) {
               showsVerticalScrollIndicator={false}
               removeClippedSubviews={false}
               contentContainerStyle={styles.listContent}
+              windowSize={5}
+              initialNumToRender={10}
+              maxToRenderPerBatch={6}
+              updateCellsBatchingPeriod={80}
               ListEmptyComponent={
                 <TVText variant="meta" style={styles.emptyText}>
                   {songsLoading || resolving ? tvText.loadingSongs : (songsError || resolveError || tvText.noSongs)}

@@ -199,6 +199,10 @@ function TVQueue({ componentId }: { componentId: string }) {
             getItemLayout={(_, index) => ({ length: ITEM_SIZE, offset: ITEM_SIZE * index, index })}
             removeClippedSubviews={false}
             contentContainerStyle={styles.listContent}
+            windowSize={5}
+            initialNumToRender={10}
+            maxToRenderPerBatch={6}
+            updateCellsBatchingPeriod={80}
             ListEmptyComponent={<TVText variant="meta">{tvText.emptyQueueHint}</TVText>}
             ListHeaderComponent={fetchedMusicList.length ? (
               <TVText variant="caption" color={palette.dimText} style={styles.hint}>{queueHint}</TVText>

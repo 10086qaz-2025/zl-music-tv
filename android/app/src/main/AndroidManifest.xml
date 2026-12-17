@@ -17,7 +17,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- 车机适配：不再声明 leanback（Android TV 专属），改为声明「无触摸屏也能装」+
+         车机常见的横屏 + 无实体键盘。原来的 leanback/banner 只对电视桌面生效，
+         在车机上既用不到，还会让部分车机安装器把应用归到 TV 分类里。 -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -30,22 +32,19 @@
       android:requestLegacyExternalStorage="true"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
-      android:banner="@drawable/tv_banner"
       android:allowBackup="false"
       android:theme="@style/AppTheme"
       tools:targetApi="n">
       <activity
         android:name=".MainActivity"
         android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-        android:screenOrientation="sensorLandscape"
+        android:screenOrientation="landscape"
         android:launchMode="singleTask"
         android:windowSoftInputMode="adjustResize"
-        android:banner="@drawable/tv_banner"
         android:exported="true">
         <intent-filter>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
-            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent-filter>
         <intent-filter>
           <action android:name="android.intent.action.VIEW" />

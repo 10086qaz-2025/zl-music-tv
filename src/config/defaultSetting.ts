@@ -12,8 +12,10 @@ const defaultSetting: LX.AppSetting = {
   'tv.fullscreenLyricSize': 'standard',
   'tv.uiScale': '',
   'tv.backgroundPlay': true,
+  // 车机（v1.9.78）：返回按钮常驻、搜索框走内置键盘，不再提供开关。
+  // 触屏设备没有遥控器，返回按钮必须一直在；电视自带输入法在车机上无法用触摸操作。
   'tv.showTouchBackButton': true,
-  'tv.searchSystemIme': true,
+  'tv.searchSystemIme': false,
   'tv.rememberLastSource': true,
   'tv.autoCheckUpdate': true,
   'tv.ignoredUpdateVersion': '',
@@ -21,6 +23,8 @@ const defaultSetting: LX.AppSetting = {
   'tv.showHomeQuickCards': true,
   'tv.homeQuickSlots': ['recent', 'love', 'followed_singers', 'rising_chart'] as Array<'recent' | 'love' | 'followed_singers' | 'rising_chart' | 'music_rank' | 'music_singer' | 'music_songlist' | 'mylist' | 'search' | 'queue'>,
   'tv.pactAccepted': false,
+  // 车机（v1.9.90）：低配模式常驻，不再提供开关（车机就是低配环境）
+  'tv.lowPowerMode': true,
   'common.sourceNameType': 'alias',
   'common.shareType': 'system',
   'common.isAgreePact': false,

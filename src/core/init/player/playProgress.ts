@@ -64,9 +64,15 @@ export default () => {
   const startUpdateTimeout = () => {
     if (!isScreenOn) return
     clearUpdateTimeout()
+    // 车机（v1.9.89）：进度刷新间隔从「1000/倍速」放宽到「1500/倍速」。
+    //
+    // getCurrentTime() 每次都会跨线程调原生拿播放位置（BackgroundTimer 本身也是
+    // 独立线程定时器，开销比普通 setInterval 大）。车机上 1 秒刷一次进度条，
+    // 肉眼几乎看不出差别，但 CPU 唤醒次数能少三分之一。
+    // 进度条本身有 CSS 过渡，视觉上依然平滑。
     updateTimeout = BackgroundTimer.setInterval(() => {
       getCurrentTime()
-    }, 1000 / settingState.setting['player.playbackRate'])
+    }, 1500 / settingState.setting['player.playbackRate'])
     getCurrentTime()
   }
 

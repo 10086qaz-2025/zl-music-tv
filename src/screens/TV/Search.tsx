@@ -110,7 +110,13 @@ function TVSearch({
   const palette = useTVTheme()
   const musicInfo = usePlayerMusicInfo()
   const userLists = useMyList()
-  const searchSystemIme = !!useSettingValue('tv.searchSystemIme')
+  // 车机（v1.9.80）：固定走系统输入法。
+  //
+  // 之前这里是 useSettingValue('tv.searchSystemIme')，偏好页给了开关。
+  // 但车机确认有可用输入法后，内置虚拟键盘没有存在意义——
+  // 它占掉半屏宽度，还把「点输入框打字」这个最自然的动作变成「点键盘按键」。
+  // 现在写死 true，内置键盘彻底不渲染，那一半屏幕让给搜索结果。
+  const searchSystemIme = true
   const [text, setText] = useState(initialKeyword ?? '')
   const [onlineHotWords, setOnlineHotWords] = useState<string[]>(() => getCachedOnlineHotSearch())
   const [onlineTipState, setOnlineTipState] = useState<{ query: string, list: string[] }>({ query: '', list: [] })
@@ -1701,16 +1707,6 @@ function TVSearch({
               }} />
             )}
             <TVButton ref={searchButtonFocus.ref as any} label={activeSearchLoading ? tvText.searching : tvText.search} tone="dark" onPress={() => { void handleSearch() }} hasTVPreferredFocus={!embedded} nextFocusUp={lanSearchHandle ?? getActiveTabHandle() ?? searchButtonHandle} nextFocusLeft={inputBoxHandle ?? getInputHandle() ?? searchButtonHandle} nextFocusRight={rightEntryHandle ?? searchButtonHandle} nextFocusDown={firstHotHandle ?? searchButtonHandle} />
-            {/* 车机触屏：一键在内置键盘 / 系统输入法之间切换（v1.9.47） */}
-            <TVButton
-              label={searchSystemIme ? '内置键盘' : '系统输入法'}
-              tone="dark"
-              onPress={() => { updateSetting({ 'tv.searchSystemIme': !searchSystemIme }) }}
-              nextFocusUp={lanSearchHandle ?? getActiveTabHandle() ?? undefined}
-              nextFocusLeft={searchButtonHandle ?? undefined}
-              nextFocusRight={rightEntryHandle ?? undefined}
-              nextFocusDown={firstHotHandle ?? undefined}
-            />
           </View>
           <TVText variant="cardTitle" style={styles.blockTitle}>{showSuggest ? '猜你想搜' : tvText.hotSearch}</TVText>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.hotWrap} contentContainerStyle={styles.hotContent}>
@@ -1793,7 +1789,7 @@ function TVSearch({
             </>
           )}
           {/* 走系统输入法时不再渲染电视内置键盘，把高度让给搜索结果（车机触屏） */}
-          {!searchSystemIme && <TVSearchKeyboard firstKeyRef={firstKeyboardKeyFocus} onFirstKeyReady={handleKeyboardFirstKeyReady} onKeyPress={handleKeyboardKey} onBackspace={handleKeyboardBackspace} onClear={handleKeyboardClear} onSubmit={handleKeyboardSubmit} nextFocusUp={hasHistory ? (lastHistoryHandle ?? clearHistoryHandle ?? lastHotHandle) : lastHotHandle} topRowFocusUpTargets={keyboardTopRowFocusUps} nextFocusRight={rightEntryHandle} />}
+          {/* 车机（v1.9.80）：内置虚拟键盘已移除，固定使用系统输入法 */}
         </TVGlassPanel>
         <TVGlassPanel style={[styles.resultPanel, { backgroundColor: palette.panelBg }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sourceTabWrap} contentContainerStyle={styles.sourceTabContent}>
@@ -1940,6 +1936,10 @@ function TVSearch({
                 getItemLayout={(_, index) => ({ length: RESULT_ITEM_SIZE, offset: RESULT_ITEM_SIZE * index, index })}
                 showsVerticalScrollIndicator={false}
                 removeClippedSubviews={false}
+                windowSize={5}
+                initialNumToRender={10}
+                maxToRenderPerBatch={6}
+                updateCellsBatchingPeriod={80}
                 contentContainerStyle={styles.resultContent}
                 ListEmptyComponent={loading ? (
                   <TVRowListSkeleton count={5} rowHeight={tvSize(66)} showAvatar />
@@ -2036,27 +2036,50 @@ function TVSearch({
 }
 
 const styles: Record<string, ViewStyle | TextStyle | any> = {
-  root: { flex: 1, flexDirection: 'row', gap: tvSize(24) },
-  leftPanel: { width: tvSize(420), paddingHorizontal: tvSize(30), paddingVertical: tvSize(18) },
+  // 车机（v1.9.80）：左右分栏改成上下布局。
+  //
+  // 原布局是电视遥控器思维：左边一半固定放虚拟键盘，右边放结果。
+  // 但车机有可用的系统输入法，键盘根本不需要常驻，那一半屏幕纯属浪费。
+  // 改成上下后，搜索框一行、热门/历史一行、结果占满下方全部宽度，
+  // 单屏能看到的结果数量翻倍。
+  // 车机（v1.9.82）：改回左右分屏，但比例重新分配。
+  //
+  // 上一版改上下布局后，顶部「标题+输入框+猜你想搜+搜索历史」压扁了仍然
+  // 吃掉 260dp，结果列表只剩 3 条可见——屏幕是横的长、竖的短，纵向堆叠
+  // 本身就浪费空间。
+  // 现在左边 34% 放搜索输入与历史（内容少，窄一点够用），
+  // 右边 66% 全部给结果列表，单屏可见条数从 3 条提升到 7-8 条。
+  root: { flex: 1, flexDirection: 'row', gap: tvSize(16) },
+  // 车机适配：左栏从 420 加宽到 660。
+  // 键盘按键放大到 52×48 后，10 列需要 574dp + 左右内边距 60dp = 634dp，
+  // 取 660 留出余量，同时让左栏在 1920 宽屏上不再显得局促。
+  // 顶部搜索区：不再固定 660 宽，改为整行，高度由内容决定
+  // 车机（v1.9.81）：顶部搜索区压扁。
+  //
+  // 原来「标题 / 输入框 / 猜你想搜 / 搜索历史」四层纵向堆叠，
+  // 加上各自的 marginTop，吃掉近半屏高度，结果列表只剩两条可见。
+  // 车机上搜索的核心是"看结果"，这些辅助信息必须让位。
+  // 内边距和间距全面收紧，四层压到约 200dp。
+  leftPanel: { width: '34%', paddingHorizontal: tvSize(20), paddingVertical: tvSize(14) },
   leftHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tvSize(10) },
-  pageTitle: { fontSize: tvFont(32), lineHeight: tvFont(38), flexShrink: 1 },
+  pageTitle: { fontSize: tvFont(26), lineHeight: tvFont(32), flexShrink: 1 },
   lanSearchBtn: { minHeight: tvSize(38), paddingHorizontal: tvSize(12), paddingVertical: tvSize(6) },
-  inputRow: { flexDirection: 'row', gap: tvSize(12), marginTop: tvSize(12) },
-  inputWrap: { flex: 1, minHeight: tvSize(46), borderRadius: tvSize(20), paddingHorizontal: tvSize(14), justifyContent: 'center', borderWidth: 1 },
-  inputInner: { fontSize: tvFont(17), paddingVertical: 0 },
-  input: { flex: 1, minHeight: tvSize(46), borderRadius: tvSize(20), paddingHorizontal: tvSize(16), fontSize: tvFont(17), borderWidth: 1 },
-  blockTitle: { marginTop: tvSize(12), fontSize: tvFont(20) },
-  historyHeader: { marginTop: tvSize(10), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tvSize(10) },
+  inputRow: { flexDirection: 'row', gap: tvSize(10), marginTop: tvSize(8) },
+  inputWrap: { flex: 1, minHeight: tvSize(52), borderRadius: tvSize(12), paddingHorizontal: tvSize(16), justifyContent: 'center', borderWidth: 1 },
+  inputInner: { fontSize: tvFont(19), paddingVertical: 0 },
+  input: { flex: 1, minHeight: tvSize(54), borderRadius: tvSize(14), paddingHorizontal: tvSize(16), fontSize: tvFont(19), borderWidth: 1 },
+  blockTitle: { marginTop: tvSize(8), fontSize: tvFont(17) },
+  historyHeader: { marginTop: tvSize(6), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tvSize(10) },
   historyTitle: { fontSize: tvFont(20) },
   clearHistoryBtn: { minHeight: tvSize(28), borderRadius: 999, paddingHorizontal: tvSize(11), paddingVertical: tvSize(3), alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   clearHistoryBtnFocused: { transform: [{ scale: 1.04 }] },
   clearHistoryText: { fontWeight: '700' },
-  hotWrap: { marginTop: tvSize(8), marginBottom: tvSize(12), minHeight: tvSize(42), flexGrow: 0 },
-  hotContent: { flexDirection: 'row', gap: tvSize(8), alignItems: 'center', minHeight: tvSize(42), paddingHorizontal: tvSize(4), paddingRight: tvSize(10) },
-  hotItem: { minHeight: tvSize(34), borderRadius: 999, paddingHorizontal: tvSize(13), alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
+  hotWrap: { marginTop: tvSize(4), marginBottom: tvSize(6), minHeight: tvSize(40), flexGrow: 0 },
+  hotContent: { flexDirection: 'row', gap: tvSize(8), alignItems: 'center', minHeight: tvSize(40), paddingHorizontal: tvSize(4), paddingRight: tvSize(10) },
+  hotItem: { minHeight: tvSize(46), borderRadius: 999, paddingHorizontal: tvSize(18), alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   chipFocused: { transform: [{ scale: 1.04 }] },
   chipTextFocused: { fontWeight: '900' },
-  resultPanel: { flex: 1, paddingHorizontal: tvSize(30), paddingVertical: tvSize(22) },
+  resultPanel: { flex: 1, paddingHorizontal: tvSize(30), paddingVertical: tvSize(18) },
   resultHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tvSize(12), marginBottom: tvSize(12), minHeight: tvSize(58) },
   resultHeaderLeft: { flex: 1, minWidth: 0 },
   modeTabRow: { flexDirection: 'row', alignItems: 'center', gap: tvSize(10) },
@@ -2067,8 +2090,8 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
   line: { marginTop: tvSize(6) },
   error: { marginBottom: tvSize(12) },
   sourceTabWrap: { marginBottom: tvSize(12), flexGrow: 0 },
-  sourceTabContent: { flexDirection: 'row', gap: tvSize(8), alignItems: 'center', minHeight: tvSize(42), paddingHorizontal: tvSize(4), paddingRight: tvSize(10) },
-  sourceTab: { minHeight: tvSize(34), borderRadius: 999, paddingHorizontal: tvSize(15), alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
+  sourceTabContent: { flexDirection: 'row', gap: tvSize(10), alignItems: 'center', minHeight: tvSize(52), paddingHorizontal: tvSize(4), paddingRight: tvSize(10) },
+  sourceTab: { minHeight: tvSize(46), borderRadius: 999, paddingHorizontal: tvSize(20), alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   sourceTabText: { fontWeight: '700' },
   sourceTabTextActive: { fontWeight: '800' },
   sourceTabTextFocused: { fontWeight: '900' },

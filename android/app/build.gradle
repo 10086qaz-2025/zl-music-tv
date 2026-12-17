@@ -109,7 +109,13 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "cn.toside.music.mobile"
-    // 允许 Android AssetManager 直接零拷贝 mmap Hermes HBC 字节码包，避免每次冷启动整包 CPU inflate 解压
+    // 只放行 bundle：Hermes HBC 字节码零拷贝 mmap，避免每次冷启动 CPU inflate 解压。
+    //
+    // v1.9.76 起 .so 恢复 zip 压缩（撤掉 v1.9.74 的 noCompress ["so"]）：
+    // 那一版为了省 360ms 启动时间让 so 不压缩，APK 从 15.87MB 涨到 22.09MB（+6.2MB）。
+    // 实测收益只有 360ms（毫秒级，不是秒级），而且 extractNativeLibs=false 在
+    // Android 5.1（车机系统）上会被忽略——车机上本来就拿不到这 360ms，
+    // 等于 4MB 体积白花。所以恢复压缩，优先控制安装包体积。
     androidResources {
         noCompress += ["bundle"]
     }
@@ -176,8 +182,12 @@ android {
             signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-
-            signingConfig signingConfigs.release
+            // 车机优化（v1.9.75）：开启资源压缩。
+            // TV 包用不到手机版的 16 套主题背景图（china_ink 1.1MB、myzcbg 0.8MB、
+            // xnkl 0.6MB、landingmoon2 0.2MB…），但 R8 只压代码不压资源，
+            // 这些图一直躺在 APK 里拖慢启动时的资源表扫描。
+            // shrinkResources 会依据代码引用情况剔除它们（tv_banner 等已删引用同理）。
+            shrinkResources enableProguardInReleaseBuilds
         }
     }
 
@@ -280,9 +290,20 @@ tasks.register('zlEncryptReleaseBundle') {
   }
 }
 
-tasks.configureEach { task ->
-  if (task.name == 'mergeReleaseAssets') {
-    task.dependsOn 'zlEncryptReleaseBundle'
-  }
-}
+/*
+ * 车机适配（v1.9.65）：停用 bundle 加密。
+ *
+ * 加密的代价被严重低估了：
+ *   1. Hermes 本来可以零拷贝 mmap assets 里的 HBC 字节码；加密后必须先解密到
+ *      filesDir 再加载，mmap 优化完全失效，每次冷启动都要多读 3.2MB 文件；
+ *   2. AES-256-GCM 解密在 MT6735 上要 300~700ms，直接叠加进开屏白屏时间。
+ *
+ * 关掉后 bundle 以明文 HBC 直接躺在 assets 里，Hermes 走 mmap，启动明显更快。
+ * 恢复加密：取消下面 5 行的注释即可（加密逻辑 zlEncryptBundle 完整保留）。
+ */
+// tasks.configureEach { task ->
+//   if (task.name == 'mergeReleaseAssets') {
+//     task.dependsOn 'zlEncryptReleaseBundle'
+//   }
+// }
 

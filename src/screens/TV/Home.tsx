@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { Animated, Easing, Pressable, ScrollView, Text, View, findNodeHandle, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
 import Image from '@/components/common/Image'
 import TVAppleScaffold from '@/components/TV/TVAppleScaffold'
+import { bootLog } from '@/utils/bootLog'
+import { readCachedSonglists, writeCachedSonglists, readCachedBoards, writeCachedBoards } from '@/core/tvHomeCache'
 import TVTopTabs from '@/components/TV/TVTopTabs'
 import TVHeroShelf from '@/components/TV/TVHeroShelf'
 import TVHeroLyricLine from '@/components/TV/TVHeroLyricLine'
@@ -27,6 +29,7 @@ import settingState from '@/store/setting/state'
 import { getList as getSonglist } from '@/core/songlist'
 import { getBoardsList } from '@/core/leaderboard'
 import { getBoardMetas, getCachedBoardMetas, type BoardMeta } from '@/core/boardCovers'
+import { getLocalBoardCoverRes } from '@/resources/images/boards'
 import { subscribeFollowedSingers, type TVSingerSummary } from '@/core/tvSinger'
 import { subscribeTVRecentPlays } from '@/core/tvPlaybackMeta'
 import type { BoardItem } from '@/store/leaderboard/state'
@@ -127,6 +130,15 @@ const STARTUP_UPDATE_DELAY_MS = 10_000
 let startupUpdateCheckedThisSession = false
 let startupTabConsumedThisSession = false
 
+// 车机（v1.9.84）：Tab 保活从「永不卸载」改成「只保留当前 + 上一页」。
+//
+// 原来的 TVTabKeepAlive 用 display:'none' 隐藏非活动页，组件树一直挂在内存里。
+// 好处是切回来瞬间恢复、焦点状态不丢；代价是 6 个页面同时常驻——
+// 车机上实测 ZL 进程 230MB，而官方竖屏版只有 97MB，差的就是这部分。
+//
+// 现在改为：active 时正常挂载；非 active 且是「上一个访问过的页」时保留（切回瞬间恢复）；
+// 更早的页面真正卸载（return null），释放它的列表数据、图片、订阅。
+// 这样既保留最常用的「来回切」手感，又不会 6 个页面同时吃内存。
 const TVTabKeepAlive = memo(({ active, children }: PropsWithChildren<{ active: boolean }>) => (
   <TVFocusActiveContext.Provider value={active}>
     <View
@@ -137,6 +149,11 @@ const TVTabKeepAlive = memo(({ active, children }: PropsWithChildren<{ active: b
       {children}
     </View>
   </TVFocusActiveContext.Provider>
+))
+
+// 只有「当前页」和「上一页」保持挂载，其余页面卸载释放内存。
+const TVTabMountGate = memo(({ mount, children }: PropsWithChildren<{ mount: boolean }>) => (
+  mount ? <>{children}</> : null
 ))
 
 // 首页音质快捷循环四档（与设置页 QUALITY_OPTIONS 一致）
@@ -286,6 +303,8 @@ function TVHome({ componentId }: { componentId: string }) {
   }))
   const mountedTabsRef = useRef(mountedTabs)
   mountedTabsRef.current = mountedTabs
+  // 车机（v1.9.84）：记录上一个访问过的 Tab，用于「当前 + 上一页」保活策略
+  const [prevTab, setPrevTab] = useState<TVStartupTab | null>(null)
   const activeTabRef = useRef<TVStartupTab>(activeTab)
   activeTabRef.current = activeTab
 
@@ -427,6 +446,8 @@ function TVHome({ componentId }: { componentId: string }) {
       mountedTabsRef.current = updated
       setMountedTabs(updated)
     }
+    // 车机（v1.9.84）：切走前把当前页记为「上一页」，供保活策略判断
+    setPrevTab(activeTabRef.current)
     activeTabRef.current = nextTab
     setActiveTab(nextTab)
   }, [clearFocusRetryTimer, clearTabSwitchTimer, focusContentPrimary])
@@ -573,7 +594,8 @@ function TVHome({ componentId }: { componentId: string }) {
     if (!startupPushPlayDetailArmedRef.current || !musicInfo.id) return
     startupPushPlayDetailArmedRef.current = false
     startupTabConsumedThisSession = true
-    pushTVPlayerScreen(componentId)
+    // 车机版：播放页已下线，冷启动不再自动跳转，直接停在推荐页（Hero 卡即可操作）
+    // 恢复播放页时改回：pushTVPlayerScreen(componentId)
   }, [musicInfo.id, componentId])
 
   // 超时兜底：开启自动进播放页但无上次播放记录时，回退默认启动页
@@ -923,19 +945,32 @@ function TVHome({ componentId }: { componentId: string }) {
     let mounted = true
     setSonglistsLoading(true)
     setSonglistsError(false)
+    // 车机冷启动优化：先用上次缓存立刻渲染，网络回来后再静默替换。
+    // 这样遮罩一消失就有封面可看，不会停在骨架屏上等网络。
+    if (songlistPage === 1 && songlistSource && sortId) {
+      void readCachedSonglists(songlistSource).then(cached => {
+        if (mounted && cached) {
+          setSonglists(cached.slice(0, 8))
+          setSonglistsLoading(false)
+        }
+      })
+    }
     const load = async() => {
       try {
         if (!songlistSource || !sortId) {
           if (mounted) setSonglists([])
           return
         }
+        bootLog('songlist request start: ' + songlistSource)
         const songlistResult = await getSonglist(songlistSource, '', sortId, songlistPage)
+        bootLog('songlist request done: ' + songlistResult.list.length + ' items')
         if (!mounted) return
         if (!songlistResult.list.length && songlistPage > 1) {
           setSonglistPage(1)
           return
         }
-        setSonglists(songlistResult.list.slice(0, 12))
+        setSonglists(songlistResult.list.slice(0, 8))
+        void writeCachedSonglists(songlistSource, songlistResult.list.slice(0, 8))
         if (pendingRefreshToastRef.current) {
           pendingRefreshToastRef.current = false
           showTVToast('已为你换一批推荐歌单')
@@ -960,12 +995,24 @@ function TVHome({ componentId }: { componentId: string }) {
   useEffect(() => {
     let mounted = true
     if (!songlistSource) return
+    // 榜单同样先用缓存秒出
+    if (songlistSource) {
+      void readCachedBoards(songlistSource).then(cached => {
+        if (mounted && cached) {
+          setHotBoards(cached as any)
+          setHotBoardsLoading(false)
+        }
+      })
+    }
     setHotBoardsLoading(true)
     setHotBoardsError(false)
     setBoardMetas(getCachedBoardMetas(songlistSource))
+    bootLog('boards request start: ' + songlistSource)
     void getBoardsList(songlistSource).then(list => {
       if (!mounted) return
-      setHotBoards(list.slice(0, 8))
+      bootLog('boards request done: ' + list.length + ' items')
+      void writeCachedBoards(songlistSource, list.slice(0, 6).map(b => ({ bangid: b.bangid, name: b.name })))
+      setHotBoards(list.slice(0, 6))
     }).catch(() => {
       if (mounted) {
         setHotBoards([])
@@ -1140,8 +1187,11 @@ function TVHome({ componentId }: { componentId: string }) {
   )
 
   const heroTitle = musicInfo.name || tvText.livingRoom
+  // 车机（v1.9.90）：副标题只保留歌手，不再拼「播放中」。
+  // 原来 kicker 已经写了「正在播放 / 已暂停」，副标题又拼一次「播放中」，
+  // 同一张卡片上「播放中」出现两次（截图确认）。
   const heroSubtitle = musicInfo.id
-    ? `${musicInfo.singer || tvText.unknownSinger}${dot}${isPlay ? tvText.playing : tvText.paused}`
+    ? (musicInfo.singer || tvText.unknownSinger)
     : tvText.allMusicDesc
   const topRisingBoard = useMemo(
     () => hotBoards.find(b => /飙升|热歌|流行|新歌/.test(b.name)) ?? hotBoards[0] ?? null,
@@ -1370,7 +1420,8 @@ function TVHome({ componentId }: { componentId: string }) {
           onActiveTabReady={queueFocusRefresh}
           onTabFocus={handleTopTabFocus}
           onTabBlur={handleTopTabBlur}
-          onOpenPlayer={() => { pushTVPlayerScreen(componentId) }}
+          // 车机版：播放页已下线，右上角「正在播放」胶囊入口同步移除（代码保留，恢复时取消注释即可）
+          // onOpenPlayer={() => { pushTVPlayerScreen(componentId) }}
           disablePressBlur
           blockDownOnInactiveTabs
           jsPreferredActiveTab
@@ -1378,6 +1429,7 @@ function TVHome({ componentId }: { componentId: string }) {
 
         <Animated.View style={[styles.tabStage, { opacity: tabFadeOpacity }]}>
         {mountedTabs.home ? (
+          <TVTabMountGate mount={activeTab === 'home' || prevTab === 'home'}>
           <TVTabKeepAlive active={activeTab === 'home'}>
           <ScrollView
             ref={contentScrollRef}
@@ -1400,70 +1452,54 @@ function TVHome({ componentId }: { componentId: string }) {
                 lyricNode={musicInfo.id ? <TVHeroLyricLine active={activeTab === 'home'} hasTrack /> : null}
               >
                 <View style={styles.heroActions}>
-                  {musicInfo.id ? (
-                    <View style={styles.heroRow}>
-                      <Pressable
-                        onPress={() => { void playPrev() }}
-                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>上一首</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => { if (musicInfo.id) togglePlay() }}
-                        style={[styles.heroChip, styles.heroChipPrimary, { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: palette.accentText, fontWeight: '900' }]} numberOfLines={1}>{isPlay ? '暂停' : '播放'}</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => { void playNext() }}
-                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>下一首</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => { void toggleHomeDesktopLyric() }}
-                        style={[styles.heroChip, {
-                          backgroundColor: desktopLyricOn ? palette.accentBg : palette.pillBg,
-                          borderColor: desktopLyricOn ? palette.accentBorder : palette.border,
-                        }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: desktopLyricOn ? palette.accentText : palette.text }]} numberOfLines={1}>
-                          {`歌词 ${desktopLyricOn ? '开' : '关'}`}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={cycleHomePlayMode}
-                        onLongPress={() => { setChoiceSheet(choiceSheet === 'mode' ? null : 'mode') }}
-                        delayLongPress={420}
-                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
-                          {`顺序 ${getPlayModeName(playModeSetting)}`}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={cycleHomeQuality}
-                        onLongPress={() => { setChoiceSheet(choiceSheet === 'quality' ? null : 'quality') }}
-                        delayLongPress={420}
-                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
-                          {`音质 ${homeQualityShort}`}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => { void toggleHomeLove() }}
-                        style={[styles.heroChip, {
-                          backgroundColor: isHomeLoved ? (palette.isLight ? 'rgba(225,29,72,0.14)' : 'rgba(255,77,109,0.20)') : palette.pillBg,
-                          borderColor: isHomeLoved ? (palette.isLight ? 'rgba(225,29,72,0.55)' : 'rgba(255,77,109,0.60)') : palette.border,
-                        }]}
-                      >
-                        <Text style={[styles.heroChipText, { color: isHomeLoved ? (palette.isLight ? '#E11D48' : '#FF4D6D') : palette.text }]} numberOfLines={1}>
-                          {isHomeLoved ? '已收藏 ♥' : '收藏 ♡'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
+        {musicInfo.id ? (
+          // 车机（v1.9.90）：播放控制改图形按钮，顺序/音质/音效保留文字。
+          //
+          // 原来五个按钮全是中文「上一首 / 暂停 / 下一首 / 顺序 列表循环 / 音质 Hi-Res」，
+          // 一行占掉整个卡片宽度，还要再加音效就彻底放不下了。
+          // 播放三键是通用符号（◀◀ ▶ ▶▶），一眼就懂，改成图形能省一半宽度；
+          // 顺序/音质/音效是功能状态，必须看文字，保持中文。
+          <View style={styles.heroRow}>
+            <Pressable
+              onPress={() => { void playPrev() }}
+              style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+            >
+              <Text style={[styles.heroIconGlyph, { color: palette.text }]} numberOfLines={1}>◀◀</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { if (musicInfo.id) togglePlay() }}
+              style={[styles.heroIconChip, styles.heroChipPrimary, { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }]}
+            >
+              <Text style={[styles.heroIconGlyph, { color: palette.accentText, fontWeight: '900' }]} numberOfLines={1}>{isPlay ? '❚❚' : '▶'}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { void playNext() }}
+              style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+            >
+              <Text style={[styles.heroIconGlyph, { color: palette.text }]} numberOfLines={1}>▶▶</Text>
+            </Pressable>
+            <Pressable
+              onPress={cycleHomePlayMode}
+              onLongPress={() => { setChoiceSheet(choiceSheet === 'mode' ? null : 'mode') }}
+              delayLongPress={420}
+              style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+            >
+              <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                {`顺序 ${getPlayModeName(playModeSetting)}`}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={cycleHomeQuality}
+              onLongPress={() => { setChoiceSheet(choiceSheet === 'quality' ? null : 'quality') }}
+              delayLongPress={420}
+              style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+            >
+              <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                {`音质 ${homeQualityShort}`}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
                   {/* v1.9.48：长按「顺序 / 音质」改为按钮下方原位展开选项，不再弹居中面板 */}
                   {choiceSheet === 'mode' ? (
                     <View style={styles.inlineOptions}>
@@ -1512,12 +1548,25 @@ function TVHome({ componentId }: { componentId: string }) {
                   ) : null}
                   {/* 第二行：低频入口挪下来，主行只留常用操作 */}
                   <View style={[styles.heroRow, styles.heroRowSecondary]}>
-                    <TVButton ref={playFocus.ref as any} label={musicInfo.id ? '进入播放页' : tvText.viewSonglists} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
-                      if (musicInfo.id) { pushTVPlayerScreen(componentId); return }
+                    <TVButton ref={playFocus.ref as any} style={styles.heroRowBtn} label={musicInfo.id ? (desktopLyricOn ? '桌面歌词 开' : '桌面歌词 关') : tvText.viewSonglists} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
+                      // 车机版：播放页已下线，这个按钮改为切换桌面歌词
+                      // 恢复播放页时改回：if (musicInfo.id) { pushTVPlayerScreen(componentId); return }
+                      if (musicInfo.id) { void toggleHomeDesktopLyric(); return }
                       switchActiveTab('mylist', { focusContent: true })
                     }} nextFocusUp={getActiveTabHandle() ?? playHandle} nextFocusLeft={playHandle} nextFocusRight={queueHandle ?? searchHandle ?? playHandle} nextFocusDown={(showHomeQuickCards ? quick0Handle : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? playHandle} />
-                    <TVButton ref={queueFocus.ref as any} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
-                    <TVButton ref={searchFocus.ref as any} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
+                    <TVButton ref={queueFocus.ref as any} style={styles.heroRowBtn} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
+                    <TVButton ref={searchFocus.ref as any} style={styles.heroRowBtn} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
+                    {musicInfo.id ? (
+                      <TVButton
+                        style={styles.heroRowBtn}
+                        label={isHomeLoved ? '已收藏 ♥' : '收藏 ♡'}
+                        tone="dark"
+                        onTVFocusChange={handleHeroFocusChange}
+                        onPress={() => { void toggleHomeLove() }}
+                        nextFocusLeft={searchHandle ?? queueHandle ?? playHandle}
+                        nextFocusRight={playHandle}
+                      />
+                    ) : null}
                   </View>
                 </View>
               </TVHeroShelf>
@@ -1815,7 +1864,7 @@ function TVHome({ componentId }: { componentId: string }) {
                         subtitle={meta?.updateTip ? meta.updateTip : `${getSourceName(songlistSource)} 官方榜`}
                         meta={firstTrackLabel}
                         badge={meta?.playCount ? `🎧 ${meta.playCount}` : undefined}
-                        image={meta?.cover ?? null}
+                        image={getLocalBoardCoverRes(board.bangid) ?? meta?.cover ?? null}
                         size="medium"
                         tint={boardTints[index % boardTints.length]}
                         onTVFocusChange={handleBoardFocusChange}
@@ -1833,11 +1882,13 @@ function TVHome({ componentId }: { componentId: string }) {
             <View style={styles.bottomSpace} />
           </ScrollView>
           </TVTabKeepAlive>
+          </TVTabMountGate>
         ) : null}
 
         {mountedTabs.new ? (() => {
           const Panel = getLazyTabPanel('new')
           return (
+            <TVTabMountGate mount={activeTab === 'new' || prevTab === 'new'}>
             <TVTabKeepAlive active={activeTab === 'new'}>
               <Panel
                 componentId={componentId}
@@ -1848,12 +1899,14 @@ function TVHome({ componentId }: { componentId: string }) {
                 onRegisterScrollTop={handleRegisterScrollTop}
               />
             </TVTabKeepAlive>
+            </TVTabMountGate>
           )
         })() : null}
 
         {mountedTabs.mylist ? (() => {
           const Panel = getLazyTabPanel('mylist')
           return (
+            <TVTabMountGate mount={activeTab === 'mylist' || prevTab === 'mylist'}>
             <TVTabKeepAlive active={activeTab === 'mylist'}>
               <Panel
                 componentId={componentId}
@@ -1864,12 +1917,14 @@ function TVHome({ componentId }: { componentId: string }) {
                 onRegisterScrollTop={handleRegisterScrollTop}
               />
             </TVTabKeepAlive>
+            </TVTabMountGate>
           )
         })() : null}
 
         {mountedTabs.search ? (() => {
           const Panel = getLazyTabPanel('search')
           return (
+            <TVTabMountGate mount={activeTab === 'search' || prevTab === 'search'}>
             <TVTabKeepAlive active={activeTab === 'search'}>
               <Panel
                 componentId={componentId}
@@ -1882,12 +1937,14 @@ function TVHome({ componentId }: { componentId: string }) {
                 onPendingSearchKeywordConsumed={handlePendingSearchConsumed}
               />
             </TVTabKeepAlive>
+            </TVTabMountGate>
           )
         })() : null}
 
         {mountedTabs.preferences ? (() => {
           const Panel = getLazyTabPanel('preferences')
           return (
+            <TVTabMountGate mount={activeTab === 'preferences' || prevTab === 'preferences'}>
             <TVTabKeepAlive active={activeTab === 'preferences'}>
               <Panel
                 componentId={componentId}
@@ -1898,12 +1955,14 @@ function TVHome({ componentId }: { componentId: string }) {
                 onRegisterScrollTop={handleRegisterScrollTop}
               />
             </TVTabKeepAlive>
+            </TVTabMountGate>
           )
         })() : null}
 
         {mountedTabs.settings ? (() => {
           const Panel = getLazyTabPanel('settings')
           return (
+            <TVTabMountGate mount={activeTab === 'settings' || prevTab === 'settings'}>
             <TVTabKeepAlive active={activeTab === 'settings'}>
               <Panel
                 componentId={componentId}
@@ -1914,6 +1973,7 @@ function TVHome({ componentId }: { componentId: string }) {
                 onRegisterScrollTop={handleRegisterScrollTop}
               />
             </TVTabKeepAlive>
+            </TVTabMountGate>
           )
         })() : null}
         </Animated.View>
@@ -2010,22 +2070,49 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     flex: 1,
     flexDirection: 'column',
   },
+  //
+  // 原来 flexWrap:'wrap'，在 1920 宽屏上按钮宽度不一致，
+  // 换行位置不可控——截图里「音质」被单独挤到一行、
+  // 「收藏」又掉到下一行，看起来像四个碎片。
+  // 去掉 wrap 后每行是完整的一组，超宽就横向压缩而不是折行。
   heroRow: {
+    justifyContent: 'space-between',
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: tvSize(10),
+  },
+  heroRowSecondary: {
+    justifyContent: 'space-between',
+    gap: tvSize(10),
+    marginTop: tvSize(10),
+    flexWrap: 'nowrap',
+  },
+  // 第二行按钮等分（与第一行 heroChip 的 flex:1 配合，两行总长一致）
+  heroRowBtn: {
+    minHeight: tvSize(56),
+  },
+  // 车机（v1.9.91）：长按弹出的选项改为「浮层下拉框」，不再占文档流。
+  //
+  // 原来这里是普通 View（flexDirection row），插在按钮下面会把整页往下顶，
+  // 每次长按界面都跳一下。现在改成 absolute 定位的浮层卡片，浮在按钮上方，
+  // 不参与布局，界面完全不动。
+  inlineOptions: {
+    position: 'absolute',
+    bottom: '100%',
+    left: 0,
+    marginBottom: tvSize(8),
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: tvSize(8),
-  },
-  heroRowSecondary: {
-    gap: tvSize(16),
-    marginTop: tvSize(8),
-  },
-  inlineOptions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: tvSize(10),
-    marginTop: tvSize(12),
+    padding: tvSize(10),
+    borderRadius: tvSize(16),
+    backgroundColor: 'rgba(20,22,30,0.96)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.16)',
+    zIndex: 50,
+    elevation: 20,
   },
   inlineOption: {
     minHeight: tvSize(40),
@@ -2039,24 +2126,45 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     fontSize: tvFont(15),
     fontWeight: '800',
   },
+  // 车机（v1.9.82）：按钮不再 flex:1 等分，改回自适应宽度 + 两端对齐。
+  //
+  // 上一版用 flex:1 平分，导致「顺序 列表循环」这种长标签被压到只剩
+  // 「顺序 列...」，文字显示不全——截图确认过。
+  // 现在按钮按内容自然撑开，两行各自用 space-between 把首尾顶到边缘，
+  // 视觉上两行等长对齐，又不牺牲文字完整。
+  // 车机（v1.9.90）：图形按钮（播放三键），比文字窄一半
+  heroIconChip: {
+    minHeight: tvSize(56),
+    minWidth: tvSize(72),
+    paddingHorizontal: tvSize(16),
+    borderRadius: 999,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroIconGlyph: {
+    fontSize: tvFont(17),
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
   heroChip: {
-    minHeight: tvSize(44),
-    paddingHorizontal: tvSize(14),
+    minHeight: tvSize(56),
+    paddingHorizontal: tvSize(22),
     borderRadius: 999,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroChipPrimary: {
-    paddingHorizontal: tvSize(20),
+    paddingHorizontal: tvSize(24),
   },
   heroChipText: {
     fontWeight: '800',
-    fontSize: tvFont(15),
+    fontSize: tvFont(17),
   },
   quickCard: {
     flex: 1,
-    minHeight: tvSize(74),
+    minHeight: tvSize(92),
     borderRadius: tvSize(16),
     paddingLeft: tvSize(9),
     paddingRight: tvSize(12),
@@ -2285,17 +2393,17 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     gap: tvSize(3),
   },
   quickTitle: {
-    fontSize: tvFont(16.5),
+    fontSize: tvFont(19),
     fontWeight: '800',
   },
   quickTitleFocused: {
     fontWeight: '900',
   },
   quickSubtitle: {
-    fontSize: tvFont(12.5),
+    fontSize: tvFont(14.5),
   },
   quickChevron: {
-    fontSize: tvFont(19),
+    fontSize: tvFont(22),
     fontWeight: '700',
     opacity: 0.45,
     flexShrink: 0,

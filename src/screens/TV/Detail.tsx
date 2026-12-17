@@ -943,6 +943,10 @@ function TVDetail({ componentId, payload }: Props) {
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
           contentContainerStyle={styles.listContent}
+          windowSize={5}
+          initialNumToRender={10}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={80}
           ListEmptyComponent={loading ? (
             <TVRowListSkeleton count={6} rowHeight={tvSize(58)} showAvatar={false} />
           ) : (

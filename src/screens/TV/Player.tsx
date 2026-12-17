@@ -82,6 +82,8 @@ function TVPlayer({ componentId }: { componentId: string }) {
   const palette = useTVTheme()
   const isLightTheme = palette.isLight
   const showPlayerSource = useSettingValue('tv.showPlayerSource')
+  // 车机（v1.9.90）：低配模式常驻，不再读设置项
+  const lowPowerMode = true
   // 车机没有遥控器，返回按钮是刚需：v1.9.47 起播放页强制常显，不再依赖设置开关
   const showTouchBackButton = true
   const fullscreenLyricSize = resolveTVFullscreenLyricSize(useSettingValue('tv.fullscreenLyricSize'))
@@ -478,7 +480,7 @@ function TVPlayer({ componentId }: { componentId: string }) {
     <TVAppleScaffold image={null} immersive themeMode={isLightTheme ? 'light' : 'dark'} contentStyle={styles.scaffoldContent}>
       <View style={[styles.playbackBackdrop, { backgroundColor: auroraPalette.baseBg }]}>
         {musicInfo.pic ? (
-          <ImageBackground source={{ uri: musicInfo.pic, headers: defaultHeaders }} blurRadius={appleLayout.backdropBlur} resizeMode="cover" style={[styles.backdropImage, isLightTheme ? styles.backdropImageLight : null, { left: -appleLayout.backdropInsetX, right: -appleLayout.backdropInsetX, top: -appleLayout.backdropInsetY, bottom: -appleLayout.backdropInsetY }]}>
+          <ImageBackground source={{ uri: musicInfo.pic, headers: defaultHeaders }} blurRadius={lowPowerMode ? 0 : appleLayout.backdropBlur} resizeMode="cover" style={[styles.backdropImage, isLightTheme ? styles.backdropImageLight : null, lowPowerMode ? styles.backdropImageLowPower : null, { left: -appleLayout.backdropInsetX, right: -appleLayout.backdropInsetX, top: -appleLayout.backdropInsetY, bottom: -appleLayout.backdropInsetY }]}>
             <View style={[styles.backdropImageScrim, isLightTheme ? styles.backdropImageScrimLight : null]} />
           </ImageBackground>
         ) : null}
@@ -827,6 +829,13 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle | any> = {
   },
   backdropImageLight: {
     opacity: 0.28,
+  },
+  // 低功耗模式：不做整屏模糊（blurRadius=0），改用「放大的原图 + 更浓遮罩」模拟柔和背景。
+  // 1920x720 上整屏高斯模糊每帧要处理 138 万像素，MT6735 这类车机芯片扛不住；
+  // 放大 1.12 倍可以消除边缘，配合下层 scrim 观感接近模糊，但开销归零。
+  backdropImageLowPower: {
+    opacity: 0.30,
+    transform: [{ scale: 1.12 }],
   },
   backdropImageScrim: {
     flex: 1,

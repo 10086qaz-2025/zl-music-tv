@@ -34,6 +34,7 @@ public final class LyricSwitchView extends TextSwitcher {
     // this.isSingleLine = isSingleLine;
     this.isShowAnima = isShowAnima;
     this.isSingleLine = isSingleLine;
+    // 车机（v1.9.91）：单行标志要下发给 LyricTextView（它手绘文本，需要自己抹换行）
 
     if (isSingleLine) {
       viewArray = new ArrayList<>(2);
@@ -54,6 +55,10 @@ public final class LyricSwitchView extends TextSwitcher {
 //        v.setShadowLayer(0.2f, 0, 0, Color.BLACK);
         v.setEllipsize(TextUtils.TruncateAt.END);
       }
+    }
+    if (isSingleLine) {
+      ((LyricTextView) textView).setSingleLineMode(true);
+      ((LyricTextView) textView2).setSingleLineMode(true);
     }
     setAnima();
     this.addView(textView);
@@ -133,6 +138,10 @@ public final class LyricSwitchView extends TextSwitcher {
 
   public void setShowAnima(boolean showAnima) {
     isShowAnima = showAnima;
+    if (isSingleLine) {
+      ((LyricTextView) textView).setSingleLineMode(true);
+      ((LyricTextView) textView2).setSingleLineMode(true);
+    }
     setAnima();
   }
 
@@ -192,6 +201,10 @@ public final class LyricSwitchView extends TextSwitcher {
 
   public void setTextSize(float f) {
     for (TextView v : viewArray) v.setTextSize(f);
+    if (isSingleLine) {
+      ((LyricTextView) textView).setSingleLineMode(true);
+      ((LyricTextView) textView2).setSingleLineMode(true);
+    }
     setAnima();
   }
 

@@ -27,8 +27,8 @@ import android.view.animation.LinearInterpolator;
  * - 2.2s - 2.8s：呼吸过渡（渐变相位 ≤3% 轻度呼吸流动；若冷启动首页已就绪则微幅放大并平滑淡出融入首页）
  */
 public class TVSplashOverlayView extends View {
-  private static final long CORE_SETTLE_MS = 2200L;
-  private static final long EXIT_DURATION_MS = 600L;
+  private static final long CORE_SETTLE_MS = 350L;
+  private static final long EXIT_DURATION_MS = 220L;
   // 兜底上限拉长：车机(Android 5.1)冷启动解密 bundle + Hermes + 首帧比手机慢，
   // 原先 5.8s 就强制淡出，RN 还没画出来就露白；现在给足 15s，正常情况仍以 homeReady 为准早退。
   private static final long MAX_COLD_HOLD_MS = 15000L;
@@ -184,6 +184,7 @@ public class TVSplashOverlayView extends View {
       if (exitStartUptimeMs < 0L) {
         boolean readyToExit = (homeReady && elapsed >= CORE_SETTLE_MS) || elapsed >= MAX_COLD_HOLD_MS;
         if (readyToExit) {
+          BootTrace.mark("splash: readyToExit, starting fade");
           exitStartUptimeMs = now;
         }
       } else if (now - exitStartUptimeMs >= EXIT_DURATION_MS) {
@@ -196,6 +197,7 @@ public class TVSplashOverlayView extends View {
   }
 
   public void markHomeReady() {
+    BootTrace.mark("splash: markHomeReady received");
     homeReady = true;
   }
 
@@ -203,6 +205,7 @@ public class TVSplashOverlayView extends View {
     if (dismissed) return;
     long now = SystemClock.uptimeMillis();
     if (exitStartUptimeMs < 0L) {
+          BootTrace.mark("splash: readyToExit, starting fade");
       exitStartUptimeMs = now;
     }
   }
@@ -223,6 +226,7 @@ public class TVSplashOverlayView extends View {
   }
 
   private void finishAndDetach() {
+    BootTrace.mark("splash: finishAndDetach (overlay removed)");
     if (dismissed) return;
     dismissed = true;
     stopTicker();
@@ -261,7 +265,9 @@ public class TVSplashOverlayView extends View {
     float unit = Math.min(w, h);
 
     // 1) 背景基调（暗色 #070911 / 亮色 #F5F7FC）
-    int baseBg = isLight ? Color.rgb(245, 247, 252) : Color.rgb(7, 9, 17);
+    // 车机适配：开屏底色固定深色，不再跟随浅色主题。
+      // 浅色主题下 #F5F7FC 在车机屏幕上与「白屏」无异，冷启动期间用户无法分辨是动画还是卡死。
+      int baseBg = Color.rgb(7, 9, 17);
     bgPaint.setColor(baseBg);
     bgPaint.setAlpha(Math.round(255f * rootAlpha));
     canvas.drawRect(0f, 0f, w, h, bgPaint);
@@ -440,7 +446,7 @@ public class TVSplashOverlayView extends View {
 
       textPaint.setTextSize(fontSize);
       // 暗色用 95% 柔白 #F5F6F8 护眼不刺眼，亮色用温润墨黑 #131722
-      textPaint.setColor(isLight ? Color.rgb(19, 23, 34) : Color.rgb(245, 246, 248));
+      textPaint.setColor(Color.rgb(245, 246, 248));
       textPaint.setAlpha(Math.round(255f * rootAlpha * clamp01(wordT * 1.25f)));
 
       int len = WORDMARK.length();
