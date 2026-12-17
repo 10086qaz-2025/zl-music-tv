@@ -144,7 +144,18 @@ const Focusable = forwardRef<ComponentRef<typeof Pressable>, FocusableProps>(({
 
   // RN 0.73 的 PressableProps 类型未收录 TV 焦点属性（hasTVPreferredFocus / nextFocus*，
   // 运行时有效——原生 View 层支持），这里整体断言绕过类型缺口
-  const tvFocusProps = { hasTVPreferredFocus: isFocusSubtreeActive ? hasTVPreferredFocus : false, nextFocusDown, nextFocusLeft, nextFocusRight, nextFocusUp } as unknown as PressableProps
+  // 车机（v1.9.97）：方向键导航整体停用。
+  //
+  // 用户确认：车机是纯触屏 + 方向盘只发 MEDIA_NEXT/PREVIOUS（走 MediaSession），
+  // 按方向盘方向键界面高亮框不会动——说明 DPAD 焦点导航从没用上。
+  //
+  // 原来这里把 nextFocusUp/Down/Left/Right 四个属性展开到每个 Pressable，
+  // 全项目 315 处。RN 在非 TV 构建下会忽略它们，但 React 仍要逐层传递、
+  // diff 这 4 个 prop，每个可聚焦元素都多 4 次属性比较。
+  //
+  // 现在只保留 hasTVPreferredFocus（原生层用于初始焦点），其余不再下发。
+  // 触屏点击/长按完全不受影响（走的是 onPress/onLongPress）。
+  const tvFocusProps = { hasTVPreferredFocus: isFocusSubtreeActive ? hasTVPreferredFocus : false } as Record<string, unknown>
 
   const isFocused = (focused || !!forceFocused) && isFocusSubtreeActive
 

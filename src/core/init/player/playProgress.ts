@@ -158,17 +158,36 @@ export default () => {
     if (keys.includes('player.playbackRate')) startUpdateTimeout()
   }
 
-  const handleScreenStateChanged: Parameters<typeof onScreenStateChange>[0] = (state) => {
-    isScreenOn = state == 'ON'
-    if (isScreenOn) {
-      if (playerState.isPlay) startUpdateTimeout()
-    } else clearUpdateTimeout()
-  }
+// 车机（v1.9.97）：进度刷新要同时看「屏幕亮」和「App 在前台」。
+//
+// 问题：原逻辑只判断 isScreenOn（屏幕开关）。车机场景是「音乐后台播放、
+// 高德前台巡航」，此时屏幕是亮的，isScreenOn = true，于是每秒都在调
+// getCurrentTime() 跨线程拿播放位置——界面根本不可见，这些调用纯属浪费。
+//
+// 现在：App 切到后台就停掉定时器，回前台再恢复。
+// 播放本身不受影响（原生 track-player 在跑），只是不再频繁同步进度到 JS。
+let isAppActive = true
 
-  // 修复在某些设备上屏幕状态改变事件未触发导致的进度条未更新的问题
-  AppState.addEventListener('change', (state) => {
-    if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON')
-  })
+  const handleScreenStateChanged: Parameters<typeof onScreenStateChange>[0] = (state) => {
+  isScreenOn = state == 'ON'
+  // 屏幕亮 + App 在前台，才需要刷新进度
+  if (isScreenOn && isAppActive) {
+    if (playerState.isPlay) startUpdateTimeout()
+  } else clearUpdateTimeout()
+}
+
+// 车机（v1.9.97）：App 前后台切换也参与进度刷新的开关判断
+AppState.addEventListener('change', (state) => {
+  isAppActive = state === 'active'
+  if (!isAppActive) {
+    // 切到后台（如高德巡航）：停掉每秒的进度轮询，省 CPU
+    clearUpdateTimeout()
+    return
+  }
+  // 回到前台：恢复进度刷新
+  if (playerState.isPlay) startUpdateTimeout()
+  if (!isScreenOn) handleScreenStateChanged('ON')
+})
 
   global.app_event.on('play', handlePlay)
   global.app_event.on('pause', handlePause)
