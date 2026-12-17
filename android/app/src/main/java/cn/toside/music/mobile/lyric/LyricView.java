@@ -519,6 +519,19 @@ public class LyricView extends Activity implements View.OnTouchListener {
         // 启动长按计时：按住 500ms 且期间没有拖动，才呼出操作条（解锁/锁定/切歌）
         longPressTriggered = false;
         longPressHandler.removeCallbacks(longPressRunnable);
+        // 车机（v1.9.91）：长按阈值放宽到 32px，并区分「按下阶段」与「长按已触发」。
+        //
+        // 原逻辑问题（用户反馈）：
+        //   「在车上长按歌词时，手是不停摆动和移动的，只要歌词稍微移动一点点，菜单就会消失」
+        //
+        // 根因有两个：
+        //   1. tapSlop = 14px 太严——车机屏密度低，手指自然抖动就超过 14px；
+        //   2. 更关键：ACTION_MOVE 里只要累计位移超阈值就 removeCallbacks，
+        //      即使长按已经触发、操作条已经弹出，手一动也会被判定成拖动而收起。
+        //
+        // 现在：
+        //   - 阈值放宽到 32px；
+        //   - 长按「已触发」之后不再取消，只在「还没触发」时才判断是否算拖动。
         longPressRunnable = () -> {
           if (!longPressTriggered && Math.abs(moveAccX) < tapSlop && Math.abs(moveAccY) < tapSlop) {
             longPressTriggered = true;
@@ -543,12 +556,12 @@ public class LyricView extends Activity implements View.OnTouchListener {
         moveAccX += Math.abs(tranX);
         moveAccY += Math.abs(tranY);
         // 一旦发生真实拖动，就取消长按计时（拖动本身不需要长按）
-        if (Math.abs(moveAccX) >= tapSlop || Math.abs(moveAccY) >= tapSlop) {
+        // 车机（v1.9.91）：只有「长按还没触发」时才因拖动而取消。
+        // 长按已触发（操作条已弹出）后不再取消，否则手一抖菜单就没了。
+        if (!longPressTriggered && (Math.abs(moveAccX) >= tapSlop || Math.abs(moveAccY) >= tapSlop)) {
           longPressHandler.removeCallbacks(longPressRunnable);
         }
 
-        // 车机（v1.9.90）：拖动一开始就收起操作条
-        hideActionBar();
         int x = layoutParams.x + (int)tranX;
         if (x < 0) x = 0;
         else if (x > maxX) x = maxX;
@@ -561,8 +574,10 @@ public class LyricView extends Activity implements View.OnTouchListener {
         layoutParams.y = y;
         //更新悬浮窗位置
         windowManager.updateViewLayout(textView, layoutParams);
-        // 车机（v1.9.90）：拖动时立即收起操作条，避免它停在原地不跟手
-        hideActionBar();
+        // 车机（v1.9.91）：拖动时让操作条跟着歌词一起走，而不是收起。
+        // 原来拖动就 hideActionBar，用户刚长按呼出的菜单一拖就没了。
+        // 现在改成同步位置，菜单始终贴在歌词上方。
+        syncActionBarPosition();
         //记录当前坐标作为下一次计算的上一次移动的位置坐标
         lastX = nowX;
         lastY = nowY;
@@ -612,7 +627,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private final Runnable hideActionBarRunnable = () -> hideActionBar();
   private float moveAccX = 0;
   private float moveAccY = 0;
-  private final float tapSlop = 14f;
+  // 车机（v1.9.91）：14f 太严，车机屏上手抖就超了，放宽到 32f
+  private final float tapSlop = 32f;
   // v1.9.48：轻点不再弹操作条，改为「按住 500ms 长按」才呼出（锁定/解锁/切歌），
   // 拖动直接拖不弹菜单，彻底解决误触频繁弹出「锁定/解锁」的问题。
   private final Handler longPressHandler = new Handler();
@@ -714,6 +730,28 @@ public class LyricView extends Activity implements View.OnTouchListener {
       actionBar = null;
       Log.e("Lyric", "showActionBar: " + e.getMessage());
     }
+  }
+
+  /**
+   * 车机（v1.9.91）：操作条跟随歌词窗口移动。
+   *
+   * 拖动歌词时调用，把操作条重新定位到歌词正上方。
+   * 只更新已有窗口的位置，不重建视图——拖动时每帧调用也不会有性能问题。
+   */
+  private void syncActionBarPosition() {
+    if (actionBar == null || actionBarParams == null || windowManager == null) return;
+    try {
+      int barWidth = actionBar.getWidth() > 0 ? actionBar.getWidth() : dp(380);
+      int x = layoutParams.x + (layoutParams.width - barWidth) / 2;
+      if (x < dp(8)) x = dp(8);
+      if (x > maxWidth - barWidth - dp(8)) x = Math.max(dp(8), maxWidth - barWidth - dp(8));
+      actionBarParams.x = x;
+      int y = layoutParams.y - dp(56);
+      if (y < dp(8)) y = layoutParams.y + currentViewHeight() + dp(8);
+      if (y > maxHeight - dp(64)) y = Math.max(dp(8), maxHeight - dp(64));
+      actionBarParams.y = y;
+      windowManager.updateViewLayout(actionBar, actionBarParams);
+    } catch (Throwable ignored) {}
   }
 
   public void hideActionBar() {

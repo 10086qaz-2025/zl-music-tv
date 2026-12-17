@@ -22,6 +22,25 @@
 
 ## 版本历史
 
+### v1.9.92 — 桌面歌词长按/拖动修复
+
+**桌面歌词长按太灵敏（用户反馈：车上手抖菜单就消失）**
+- `tapSlop` 14f → **32f**（车机屏手抖就超 14px）
+- 关键修复：长按**已触发后不再因移动而取消**
+  ```java
+  // 原来：只要位移超阈值就 removeCallbacks（即使菜单已弹出）
+  // 现在：只有 !longPressTriggered 时才判断是否算拖动
+  if (!longPressTriggered && (moveAccX >= tapSlop || moveAccY >= tapSlop)) {
+    longPressHandler.removeCallbacks(longPressRunnable);
+  }
+  ```
+
+**操作条跟随歌词移动**
+- 新增 `syncActionBarPosition()`：拖动时重新定位操作条到歌词正上方
+- 删除了拖动时无条件 `hideActionBar()`（原来一拖菜单就没了）
+
+---
+
 ### v1.9.91 — 上游 1.9.36 优化对齐（部分）
 
 **性能**
