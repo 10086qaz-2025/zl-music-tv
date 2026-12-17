@@ -1548,7 +1548,7 @@ function TVHome({ componentId }: { componentId: string }) {
                   ) : null}
                   {/* 第二行：低频入口挪下来，主行只留常用操作 */}
                   <View style={[styles.heroRow, styles.heroRowSecondary]}>
-                    <TVButton ref={playFocus.ref as any} style={styles.heroRowBtn} label={musicInfo.id ? (desktopLyricOn ? '桌面歌词 开' : '桌面歌词 关') : tvText.viewSonglists} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
+                    <TVButton ref={playFocus.ref as any} style={styles.heroRowBtn} label="桌面歌词" tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => {
                       // 车机版：播放页已下线，这个按钮改为切换桌面歌词
                       // 恢复播放页时改回：if (musicInfo.id) { pushTVPlayerScreen(componentId); return }
                       if (musicInfo.id) { void toggleHomeDesktopLyric(); return }

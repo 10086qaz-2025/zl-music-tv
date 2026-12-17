@@ -706,6 +706,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
       : WindowManager.LayoutParams.TYPE_PHONE;
     actionBarParams.format = PixelFormat.TRANSLUCENT;
     actionBarParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+      | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
       | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
     actionBarParams.width = WindowManager.LayoutParams.WRAP_CONTENT;
     actionBarParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
@@ -724,6 +725,18 @@ public class LyricView extends Activity implements View.OnTouchListener {
     try {
       actionBar = bar;
       windowManager.addView(actionBar, actionBarParams);
+      // 车机（v1.9.93）：点操作条以外的任何地方 → 立即收起。
+      //
+      // 原实现只靠 8 秒超时和「点歌词」收起，用户点别处菜单一直挂着（用户反馈）。
+      // FLAG_WATCH_OUTSIDE_TOUCH 让窗口收到 ACTION_OUTSIDE 事件，
+      // 这是 Android 提供的标准「点击窗口外部」通知，不消耗下层触摸。
+      bar.setOnTouchListener((v, ev) -> {
+        if (ev.getAction() == MotionEvent.ACTION_OUTSIDE) {
+          hideActionBar();
+          return true;
+        }
+        return false;
+      });
       actionBarHandler.removeCallbacks(hideActionBarRunnable);
       actionBarHandler.postDelayed(hideActionBarRunnable, 8000);
     } catch (Throwable e) {

@@ -78,7 +78,9 @@ const defaultSetting: LX.AppSetting = {
   'desktopLyric.isLock': false,
   'desktopLyric.width': 90,
   'desktopLyric.maxLineNum': 5,
-  'desktopLyric.isSingleLine': false,
+  // 车机（v1.9.93）：默认单行。TV 设置页没有这个开关，用户从未打开过，
+  // 所以一直是多行——截图确认歌词会折成两行。车机横屏够宽，单行更合适。
+  'desktopLyric.isSingleLine': true,
   'desktopLyric.showToggleAnima': true,
   'desktopLyric.position.x': 0,
   'desktopLyric.position.y': 0,
