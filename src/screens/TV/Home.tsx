@@ -987,8 +987,13 @@ function TVHome({ componentId }: { componentId: string }) {
         if (mounted) setSonglistsLoading(false)
       }
     }
-    void load()
-    return () => { mounted = false }
+        // 车机（v1.9.96）：网络请求延后到首帧渲染之后。
+        //
+        // 缓存已经在上面同步塞进 state 了，首屏能立刻画出封面；
+        // 网络请求（getSonglist）要等 QuickJS 音源预热 + HTTP 往返，
+        // 立刻发起会和首帧渲染抢主线程。延迟 300ms 让首帧先落地。
+        const delayTimer = setTimeout(() => { void load() }, 300)
+        return () => { mounted = false; clearTimeout(delayTimer) }
   }, [songlistPage, songlistRetryNonce, songlistSource, sortId])
 
   // 首页底部「热门榜单精选」：跟随当前推荐音源拉取官方榜 + 官方封面/热歌预览
@@ -1573,15 +1578,16 @@ function TVHome({ componentId }: { componentId: string }) {
                     <TVButton ref={queueFocus.ref as any} style={styles.heroRowBtn} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
                     <TVButton ref={searchFocus.ref as any} style={styles.heroRowBtn} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
                     {musicInfo.id ? (
-                      // 车机（v1.9.94）：收藏改为心形图形按钮（文字只留图标，省宽度）
-                      <Pressable
-                        style={[styles.heroIconChip, { backgroundColor: isHomeLoved ? 'rgba(255,69,110,0.18)' : palette.pillBg, borderColor: isHomeLoved ? '#FF456E' : palette.border }]}
+                      // 车机（v1.9.95）：收藏改回中文按钮，与其他按钮统一风格
+                      <TVButton
+                        style={styles.heroRowBtn}
+                        label={isHomeLoved ? '已收藏' : '收藏'}
+                        tone="dark"
+                        onTVFocusChange={handleHeroFocusChange}
                         onPress={() => { void toggleHomeLove() }}
-                      >
-                        <Text style={{ fontSize: tvFont(20), color: isHomeLoved ? '#FF456E' : palette.text }}>
-                          {isHomeLoved ? '♥' : '♡'}
-                        </Text>
-                      </Pressable>
+                        nextFocusLeft={searchHandle ?? queueHandle ?? playHandle}
+                        nextFocusRight={playHandle}
+                      />
                     ) : null}
                   </View>
                 </View>

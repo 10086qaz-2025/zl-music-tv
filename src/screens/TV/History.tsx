@@ -178,6 +178,8 @@ function TVHistory({
   const [singerPage, setSingerPage] = useState(1)
   const [singerHasMore, setSingerHasMore] = useState(() => initialSingerCache?.hasMore ?? false)
   const [singersLoading, setSingersLoading] = useState(false)
+  // 车机（v1.9.96）：歌手网格分批渲染的可见数量
+  const [visibleSingerCount, setVisibleSingerCount] = useState(60)
   const [singerLoadingMore, setSingerLoadingMore] = useState(false)
   const [followedSingers, setFollowedSingers] = useState<TVSingerSummary[]>([])
   const computeInitialSingerGrid = useCallback((winW: number) => {
@@ -1103,7 +1105,14 @@ function TVHistory({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         scrollEventThrottle={16}
-        onScroll={e => { scrollYRef.current = e.nativeEvent.contentOffset.y }}
+        onScroll={e => {
+          scrollYRef.current = e.nativeEvent.contentOffset.y
+          // 车机（v1.9.96）：滚动到接近底部时追加更多歌手卡片
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+          if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 500) {
+            setVisibleSingerCount(prev => (prev < visibleSingers.length ? prev + 40 : prev))
+          }
+        }}
         onLayout={e => { viewportHRef.current = e.nativeEvent.layout.height }}
       >
         {hallTab === 'rank' ? (
@@ -1198,7 +1207,15 @@ function TVHistory({
                       ))
                     }}
                   >
-                    {visibleSingers.map((singer, index) => {
+              {/* 车机（v1.9.96）：歌手网格分批渲染。
+               *
+               * 原来 visibleSingers.map 全量渲染——分页加载到 300 位歌手时，
+               * 300 张卡片（含封面图 + 焦点节点）会同时存在，滚动明显卡顿。
+               * 现在只渲染前 visibleSingerCount 个，滚动到底部再追加。
+               *
+               * 注意：焦点邻居仍按 visibleSingers 完整数组计算（index 不变），
+               * 所以焦点导航逻辑不受影响。 */}
+              {visibleSingers.slice(0, visibleSingerCount).map((singer, index) => {
                       const key = getSingerKey(singer)
                       const total = visibleSingers.length
                       const cols = Math.max(2, singerCols)
