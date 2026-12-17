@@ -9,6 +9,7 @@ import { tvFont, tvSize, tvTokens } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
 import { formatPlayTime } from '@/utils/common'
 import { useSettingValue } from '@/store/setting/hook'
+import { getImageDominantColor } from '@/utils/nativeModules/utils'
 
 interface Props {
   kicker?: string
@@ -89,7 +90,30 @@ const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progre
   // 新方案：纯色打底 + 一个从封面主色派生的柔和光晕块（无图片、无模糊），
   // 既保留「跟随歌曲变色」的沉浸感，又完全不产生图片解码开销。
   // 光晕颜色取自 palette.accent（已按深浅主题分别定义），保证与整体 UI 一致。
-  const glowColor = palette.isLight ? 'rgba(0,122,255,0.10)' : 'rgba(96,165,250,0.13)'
+  // 车机（v1.9.94）：背景色跟随封面主色（对齐 QQ 音乐做法）。
+  //
+  // 原生侧 getImageDominantColor 把封面降到 16x16 采样取平均色，
+  // 只解出 256 个像素，几十 KB 内存、几毫秒，取完立即 recycle。
+  // 拿到 RGB 后用极低透明度（0.16~0.22）铺在卡片上，
+  // 既有「跟随歌曲变色」的沉浸感，又不影响文字可读性。
+  // 取色失败（网络/格式问题）时回退到原来的主题色。
+  const [dominantRgb, setDominantRgb] = useState<[number, number, number] | null>(null)
+  useEffect(() => {
+    if (!image) { setDominantRgb(null); return }
+    let cancelled = false
+    void getImageDominantColor(image).then(rgb => {
+      if (!cancelled) setDominantRgb(rgb)
+    })
+    return () => { cancelled = true }
+  }, [image])
+
+  const glowColor = useMemo(() => {
+    if (dominantRgb) {
+      const [r, g, b] = dominantRgb
+      return `rgba(${r},${g},${b},${palette.isLight ? 0.16 : 0.22})`
+    }
+    return palette.isLight ? 'rgba(0,122,255,0.10)' : 'rgba(96,165,250,0.13)'
+  }, [dominantRgb, palette.isLight])
   const trackBg = palette.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.10)'
   return (
     <View

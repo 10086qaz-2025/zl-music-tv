@@ -223,3 +223,21 @@ export const onLanSourceEvent = (handler: (event: { action: string, payload: str
     eventListener.remove()
   }
 }
+
+/**
+ * 车机（v1.9.94）：从封面 URL 提取主色，用于首页动态背景。
+ *
+ * 原生侧用 inSampleSize 把图降到 16x16 再采样，一张 1000x1000 封面
+ * 只解出 256 个像素（几十 KB 内存，几毫秒），取完立即 recycle。
+ * 失败返回 null，调用方回退到默认配色。
+ */
+export const getImageDominantColor = async(url: string): Promise<[number, number, number] | null> => {
+  if (!url) return null
+  try {
+    const res = await UtilsModule.getImageDominantColor(url)
+    if (!res || !Array.isArray(res) || res.length < 3) return null
+    return [res[0], res[1], res[2]]
+  } catch {
+    return null
+  }
+}

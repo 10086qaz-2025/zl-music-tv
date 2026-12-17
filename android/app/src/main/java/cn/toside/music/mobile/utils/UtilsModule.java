@@ -733,5 +733,103 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
     return "0.0.0.0";
   }
+
+  /**
+   * 车机（v1.9.94）：从封面图提取主色，用于首页动态背景（对齐 QQ 音乐的做法）。
+   *
+   * 为什么这样做省资源：
+   *   - 用 BitmapFactory.Options.inSampleSize 把图降到约 16x16 再采样，
+   *     1000x1000 的封面也只解出 256 个像素，内存几十 KB，耗时几毫秒；
+   *   - 不缓存完整位图，取完颜色立刻 recycle；
+   *   - 在后台线程跑（AsyncTask 替代：这里用 HandlerThread 简化）。
+   *
+   * 返回 [r, g, b] 三个 0-255 的整数。失败返回 null。
+   */
+  @ReactMethod
+  public void getImageDominantColor(String url, Promise promise) {
+    new Thread(() -> {
+      java.io.InputStream input = null;
+      android.graphics.Bitmap bitmap = null;
+      try {
+        java.net.URL u = new java.net.URL(url);
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36");
+        input = conn.getInputStream();
+
+        // 第一遍：只读尺寸
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        if (input != null) { input.close(); input = null; }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+          promise.resolve(null);
+          return;
+        }
+
+        // 算采样率：把最短边降到约 16px
+        int minSide = Math.min(bounds.outWidth, bounds.outHeight);
+        int sample = 1;
+        while (minSide / sample > 16) sample *= 2;
+
+        // 第二遍：真正解码（极小图）
+        java.net.HttpURLConnection conn2 = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        conn2.setConnectTimeout(5000);
+        conn2.setReadTimeout(5000);
+        conn2.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36");
+        input = conn2.getInputStream();
+        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+        bitmap = android.graphics.BitmapFactory.decodeStream(input, null, opts);
+        if (bitmap == null) {
+          promise.resolve(null);
+          return;
+        }
+
+        // 采样：跳过接近纯黑/纯白的像素（它们不代表封面主色）
+        long rSum = 0, gSum = 0, bSum = 0, count = 0;
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            int px = bitmap.getPixel(x, y);
+            int r = (px >> 16) & 0xFF;
+            int g = (px >> 8) & 0xFF;
+            int b = px & 0xFF;
+            int brightness = (r * 299 + g * 587 + b * 114) / 1000;
+            if (brightness < 24 || brightness > 232) continue;
+            rSum += r; gSum += g; bSum += b; count++;
+          }
+        }
+        if (count == 0) {
+          // 全黑/全白封面：退回整体平均
+          for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+              int px = bitmap.getPixel(x, y);
+              rSum += (px >> 16) & 0xFF;
+              gSum += (px >> 8) & 0xFF;
+              bSum += px & 0xFF;
+              count++;
+            }
+          }
+        }
+        if (count == 0) {
+          promise.resolve(null);
+          return;
+        }
+        com.facebook.react.bridge.WritableArray arr = com.facebook.react.bridge.Arguments.createArray();
+        arr.pushInt((int) (rSum / count));
+        arr.pushInt((int) (gSum / count));
+        arr.pushInt((int) (bSum / count));
+        promise.resolve(arr);
+      } catch (Throwable e) {
+        promise.resolve(null);
+      } finally {
+        try { if (input != null) input.close(); } catch (Throwable ignored) {}
+        try { if (bitmap != null) bitmap.recycle(); } catch (Throwable ignored) {}
+      }
+    }).start();
+  }
 }
 

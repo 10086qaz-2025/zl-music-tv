@@ -299,9 +299,11 @@ const styles: Record<string, ViewStyle | TextStyle> = {
   tabsCompact: {
     gap: tvSize(8),
   },
+  // 车机（v1.9.94）：顶栏加宽加高，字放大。
+  // 用户反馈「车机上感觉有点小，还是有点小，再放大一点」。
   tab: {
-    height: tvSize(56),
-    paddingHorizontal: tvSize(22),
+    height: tvSize(64),
+    paddingHorizontal: tvSize(28),
     borderRadius: tvTokens.radiusPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -309,14 +311,14 @@ const styles: Record<string, ViewStyle | TextStyle> = {
     borderColor: 'transparent',
   },
   tabCompact: {
-    paddingHorizontal: tvSize(14),
+    paddingHorizontal: tvSize(18),
   },
   // Apple tvOS 顶栏聚焦态：高对比实心胶囊 + 轻弹突出（颜色随暗/亮主题自动反色）
   tabFocus: {
     transform: [{ scale: 1.04 }],
   },
   tabText: {
-    fontSize: tvFont(25),
+    fontSize: tvFont(30),
     fontWeight: '700',
   },
   tabTextActive: {

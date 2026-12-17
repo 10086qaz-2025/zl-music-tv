@@ -950,7 +950,7 @@ function TVHome({ componentId }: { componentId: string }) {
     if (songlistPage === 1 && songlistSource && sortId) {
       void readCachedSonglists(songlistSource).then(cached => {
         if (mounted && cached) {
-          setSonglists(cached.slice(0, 8))
+          setSonglists(cached.slice(0, 6))
           setSonglistsLoading(false)
         }
       })
@@ -1452,54 +1452,70 @@ function TVHome({ componentId }: { componentId: string }) {
                 lyricNode={musicInfo.id ? <TVHeroLyricLine active={activeTab === 'home'} hasTrack /> : null}
               >
                 <View style={styles.heroActions}>
-        {musicInfo.id ? (
-          // 车机（v1.9.90）：播放控制改图形按钮，顺序/音质/音效保留文字。
-          //
-          // 原来五个按钮全是中文「上一首 / 暂停 / 下一首 / 顺序 列表循环 / 音质 Hi-Res」，
-          // 一行占掉整个卡片宽度，还要再加音效就彻底放不下了。
-          // 播放三键是通用符号（◀◀ ▶ ▶▶），一眼就懂，改成图形能省一半宽度；
-          // 顺序/音质/音效是功能状态，必须看文字，保持中文。
-          <View style={styles.heroRow}>
-            <Pressable
-              onPress={() => { void playPrev() }}
-              style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-            >
-              <Text style={[styles.heroIconGlyph, { color: palette.text }]} numberOfLines={1}>◀◀</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { if (musicInfo.id) togglePlay() }}
-              style={[styles.heroIconChip, styles.heroChipPrimary, { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }]}
-            >
-              <Text style={[styles.heroIconGlyph, { color: palette.accentText, fontWeight: '900' }]} numberOfLines={1}>{isPlay ? '❚❚' : '▶'}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { void playNext() }}
-              style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-            >
-              <Text style={[styles.heroIconGlyph, { color: palette.text }]} numberOfLines={1}>▶▶</Text>
-            </Pressable>
-            <Pressable
-              onPress={cycleHomePlayMode}
-              onLongPress={() => { setChoiceSheet(choiceSheet === 'mode' ? null : 'mode') }}
-              delayLongPress={420}
-              style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-            >
-              <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
-                {`顺序 ${getPlayModeName(playModeSetting)}`}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={cycleHomeQuality}
-              onLongPress={() => { setChoiceSheet(choiceSheet === 'quality' ? null : 'quality') }}
-              delayLongPress={420}
-              style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
-            >
-              <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
-                {`音质 ${homeQualityShort}`}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
+                  {musicInfo.id ? (
+                    // 车机（v1.9.94）：播放三键改为 QQ 音乐风格图形（View 绘制，不依赖字体字形）。
+                    //
+                    // 之前用 ◀◀ ▶▶ 文本符号，在车机字体下看起来像「快退/快进」而不是
+                    // 「上一首/下一首」（用户反馈）。QQ 音乐用的是：
+                    //   上一首 = 竖线 + 左三角（|◀）
+                    //   下一首 = 右三角 + 竖线（▶|）
+                    //   播放   = 实心三角（▶）
+                    //   暂停   = 两条竖线（❚❚）
+                    // 这里全部用 View + transform 画出来，任何字体环境下都一致。
+                    <View style={styles.heroRow}>
+                      <Pressable
+                        onPress={() => { void playPrev() }}
+                        style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <View style={styles.glyphRow}>
+                          <View style={[styles.glyphBar, { backgroundColor: palette.text }]} />
+                          <View style={[styles.glyphTriangleLeft, { borderRightColor: palette.text }]} />
+                        </View>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { if (musicInfo.id) togglePlay() }}
+                        style={[styles.heroIconChip, styles.heroChipPrimary, { backgroundColor: palette.accentBg, borderColor: palette.accentBorder }]}
+                      >
+                        {isPlay ? (
+                          <View style={styles.glyphRow}>
+                            <View style={[styles.glyphPauseBar, { backgroundColor: palette.accentText }]} />
+                            <View style={[styles.glyphPauseBar, { backgroundColor: palette.accentText }]} />
+                          </View>
+                        ) : (
+                          <View style={[styles.glyphTriangleRight, { borderLeftColor: palette.accentText }]} />
+                        )}
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { void playNext() }}
+                        style={[styles.heroIconChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <View style={styles.glyphRow}>
+                          <View style={[styles.glyphTriangleRight, { borderLeftColor: palette.text }]} />
+                          <View style={[styles.glyphBar, { backgroundColor: palette.text }]} />
+                        </View>
+                      </Pressable>
+                      <Pressable
+                        onPress={cycleHomePlayMode}
+                        onLongPress={() => { setChoiceSheet(choiceSheet === 'mode' ? null : 'mode') }}
+                        delayLongPress={420}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                          {`顺序 ${getPlayModeName(playModeSetting)}`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={cycleHomeQuality}
+                        onLongPress={() => { setChoiceSheet(choiceSheet === 'quality' ? null : 'quality') }}
+                        delayLongPress={420}
+                        style={[styles.heroChip, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                      >
+                        <Text style={[styles.heroChipText, { color: palette.text }]} numberOfLines={1}>
+                          {`音质 ${homeQualityShort}`}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
                   {/* v1.9.48：长按「顺序 / 音质」改为按钮下方原位展开选项，不再弹居中面板 */}
                   {choiceSheet === 'mode' ? (
                     <View style={styles.inlineOptions}>
@@ -1557,15 +1573,15 @@ function TVHome({ componentId }: { componentId: string }) {
                     <TVButton ref={queueFocus.ref as any} style={styles.heroRowBtn} label={tvText.playlist} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { pushTVQueueScreen(componentId) }} nextFocusUp={getActiveTabHandle() ?? queueHandle} nextFocusLeft={playHandle ?? queueHandle} nextFocusRight={searchHandle ?? queueHandle} nextFocusDown={(showHomeQuickCards ? (quick1Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? queueHandle} />
                     <TVButton ref={searchFocus.ref as any} style={styles.heroRowBtn} label={tvText.searchSong} tone="dark" onTVFocusChange={handleHeroFocusChange} onPress={() => { switchActiveTab('search', { focusContent: true }) }} nextFocusUp={getActiveTabHandle() ?? searchHandle} nextFocusLeft={queueHandle ?? playHandle ?? searchHandle} nextFocusRight={searchHandle} nextFocusDown={(showHomeQuickCards ? (quick2Handle ?? quick0Handle) : undefined) ?? switchSourceHandle ?? firstSonglistHandle ?? firstBoardHandle ?? searchHandle} />
                     {musicInfo.id ? (
-                      <TVButton
-                        style={styles.heroRowBtn}
-                        label={isHomeLoved ? '已收藏 ♥' : '收藏 ♡'}
-                        tone="dark"
-                        onTVFocusChange={handleHeroFocusChange}
+                      // 车机（v1.9.94）：收藏改为心形图形按钮（文字只留图标，省宽度）
+                      <Pressable
+                        style={[styles.heroIconChip, { backgroundColor: isHomeLoved ? 'rgba(255,69,110,0.18)' : palette.pillBg, borderColor: isHomeLoved ? '#FF456E' : palette.border }]}
                         onPress={() => { void toggleHomeLove() }}
-                        nextFocusLeft={searchHandle ?? queueHandle ?? playHandle}
-                        nextFocusRight={playHandle}
-                      />
+                      >
+                        <Text style={{ fontSize: tvFont(20), color: isHomeLoved ? '#FF456E' : palette.text }}>
+                          {isHomeLoved ? '♥' : '♡'}
+                        </Text>
+                      </Pressable>
                     ) : null}
                   </View>
                 </View>
@@ -2141,6 +2157,42 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // 车机（v1.9.94）：QQ 音乐风格播放图形（View 绘制，不依赖字体）
+  glyphRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tvSize(4),
+  },
+  glyphBar: {
+    width: tvSize(4),
+    height: tvSize(20),
+    borderRadius: 1,
+  },
+  glyphPauseBar: {
+    width: tvSize(6),
+    height: tvSize(22),
+    borderRadius: 2,
+  },
+  // 右向三角（播放 / 下一首用）
+  glyphTriangleRight: {
+    width: 0,
+    height: 0,
+    borderTopWidth: tvSize(11),
+    borderBottomWidth: tvSize(11),
+    borderLeftWidth: tvSize(17),
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+  },
+  // 左向三角（上一首用）
+  glyphTriangleLeft: {
+    width: 0,
+    height: 0,
+    borderTopWidth: tvSize(11),
+    borderBottomWidth: tvSize(11),
+    borderRightWidth: tvSize(17),
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
   },
   heroIconGlyph: {
     fontSize: tvFont(17),

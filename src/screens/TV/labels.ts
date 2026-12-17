@@ -1,12 +1,13 @@
 export const tvText = {
-  recommend: '\u63a8\u8350',
+  // 车机（v1.9.94）：Tab 文案「推荐」改为「首页」，语义更贴合
+  recommend: '首页',
   newSongs: '\u65b0\u6b4c',
   radio: '\u7535\u53f0',
   library: '\u8d44\u6599\u5e93',
   search: '\u641c\u7d22',
   nowPlaying: '\u6b63\u5728\u64ad\u653e',
   settings: '\u8bbe\u7f6e',
-  todayRecommend: '\u4eca\u65e5\u63a8\u8350',
+  todayRecommend: '今日推荐',
   livingRoom: '\u6253\u5f00\u4f60\u7684\u5ba2\u5385\u97f3\u4e50\u9986',
   paused: '\u5df2\u6682\u505c',
   playing: '\u64ad\u653e\u4e2d',
