@@ -488,3 +488,188 @@ const flushProgressOnce = () => {
 - [ ] MyList 数量是否正确
 - [ ] 后台切歌后进度是否正确
 - [ ] History 歌单滚动是否更流畅
+
+---
+
+## v1.9.101 — Image.tsx memo 比较器补全
+
+### 问题证据
+
+**文件**：`src/components/common/Image.tsx` 第 99-104 行
+
+```typescript
+}, (prevProps, nextProps) => {
+  return prevProps.url == nextProps.url &&
+    prevProps.style == nextProps.style &&
+    prevProps.nativeID == nextProps.nativeID &&
+    prevProps.fallback === nextProps.fallback
+})
+```
+
+**漏掉了三个属性**：`cache`、`resizeMode`、`onError`。
+
+**后果**：同一个 URL 下如果只改了 `resizeMode`（cover → contain）或 `cache` 策略，
+组件不会重新渲染，图片显示模式不会变 —— 表现为「改了属性但界面没反应」。
+
+### 改动内容
+
+```typescript
+}, (prevProps, nextProps) => {
+  return prevProps.url == nextProps.url &&
+    prevProps.style == nextProps.style &&
+    prevProps.nativeID == nextProps.nativeID &&
+    prevProps.fallback === nextProps.fallback &&
+    prevProps.cache == nextProps.cache &&
+    prevProps.resizeMode == nextProps.resizeMode &&
+    Boolean(prevProps.onError) === Boolean(nextProps.onError)
+})
+```
+
+**注意**：`onError` 是回调，每次父组件渲染都可能是新函数引用。
+直接比较引用会导致每次都重渲染（memo 失效），所以只比较「是否存在」。
+
+### 预期效果
+
+| 场景 | 之前 | 之后 |
+|---|---|---|
+| 同 URL，改 resizeMode | 不更新 | **正确更新** |
+| 同 URL，改 cache 策略 | 不更新 | **正确更新** |
+| 父组件重渲染（onError 新引用） | 不重渲染 | **仍不重渲染**（保持 memo 有效） |
+
+### 风险
+
+低。只影响「属性变化时是否重渲染」，不影响正常加载。
+
+---
+
+## v1.9.101 — QQ 自动同步后台静默
+
+### 问题证据
+
+**文件**：`src/core/qqAutoSync.ts` 第 48 行
+
+```typescript
+setInterval(() => { void run('interval') }, ALIVE_INTERVAL)   // 20 分钟
+```
+
+**问题**：无条件触发，后台也执行。车机场景是「音乐后台播放 + 高德前台导航」，
+后台期间同步纯属浪费：用户看不到界面，网络请求还会和高德抢带宽/CPU。
+
+### 改动内容
+
+```typescript
+setInterval(() => {
+  if (AppState.currentState !== 'active') return
+  void run('interval')
+}, ALIVE_INTERVAL)
+```
+
+**回前台时会补一次**：`AppState` 的 `foreground` 分支已经存在（第 46 行）。
+
+### 预期效果
+
+后台期间不再发起 QQ 歌单同步请求。回前台时自动补同步。
+
+### 风险
+
+低。QQ 歌单变化不频繁，晚点同步完全没影响。
+
+---
+
+## v1.9.101 — 主题小时定时器全局化（重要）
+
+### 问题证据
+
+**文件**：`src/theme/tvTheme.ts` 原第 39-49 行
+
+```typescript
+const [hour, setHour] = useState(() => new Date().getHours())
+useEffect(() => {
+  if (mode !== 'auto') return
+  const timer = setInterval(() => {
+    setHour(prev => { ... })
+  }, 60 * 1000)
+  return () => clearInterval(timer)
+}, [mode])
+```
+
+**问题**：`useTVTheme()` 被 **39 个组件**调用。
+
+在「按时间」主题模式下，**39 个组件各自创建一个 60 秒定时器** ——
+每分钟 39 次 JS 线程唤醒，只为检查小时数变没变。
+
+验证：
+```powershell
+(Get-ChildItem src -Recurse -Include *.tsx,*.ts | Select-String 'useTVTheme\(\)').Count
+# 39
+```
+
+### 改动内容
+
+改成模块级单例 + `useSyncExternalStore`（与 `useDayNightScheme` 同一模式）：
+
+```typescript
+let currentHour = new Date().getHours()
+const hourListeners = new Set<() => void>()
+let hourTimer: ReturnType<typeof setInterval> | null = null
+
+const checkHour = () => {
+  const h = new Date().getHours()
+  if (h === currentHour) return
+  currentHour = h
+  for (const listener of hourListeners) listener()
+}
+
+const subscribeHour = (listener: () => void) => {
+  hourListeners.add(listener)
+  if (hourTimer == null) {
+    hourTimer = setInterval(checkHour, 60 * 1000)
+  }
+  return () => {
+    hourListeners.delete(listener)
+    if (hourListeners.size === 0 && hourTimer != null) {
+      clearInterval(hourTimer)
+      hourTimer = null
+    }
+  }
+}
+
+const getHourSnapshot = () => currentHour
+
+export const useTVTheme = (): TVPalette => {
+  const mode = useTVThemeMode()
+  const systemScheme = useSystemColorScheme()
+  const dayNightScheme = useDayNightScheme()
+  const hour = useSyncExternalStore(subscribeHour, getHourSnapshot)
+  const effective = resolveEffectiveTVTheme(mode, systemScheme, hour, dayNightScheme)
+  return getTVPalette(effective === 'light')
+}
+```
+
+### 预期效果
+
+| 项目 | 之前 | 之后 |
+|---|---|---|
+| 定时器数量（auto 模式） | 39 个 | **1 个** |
+| 每分钟 JS 唤醒 | 39 次 | **1 次** |
+| 无人订阅时 | 定时器仍在跑 | **自动停止** |
+
+### 风险
+
+低。`useSyncExternalStore` 是 React 18 官方 API，与项目已有的 `useDayNightScheme` 同一模式。
+
+**唯一注意**：定时器只在有订阅者时运行。如果所有组件都卸载（理论上不会），
+小时数不会更新 —— 但下次挂载时 `getHourSnapshot()` 会读到模块级的 `currentHour`，
+而这个值在首次订阅时会被 `checkHour` 校正。
+
+---
+
+## 未做项及原因
+
+| 对方建议 | 我的判断 |
+|---|---|
+| `removeClippedSubviews` 改 true | **未做**。Preferences 页有 `scrollToItem` 依赖离屏项挂载（`onTVFocusChange` 触发），改了可能导致点击后滚动不到位置。列表已用 `windowSize=5`，收益不明确。 |
+| 歌单网格改真 FlatList | **未做**。分批渲染已缓解主要问题，改 FlatList 需要处理焦点邻居计算、动态列数、`getItemLayout`，风险高收益不确定。 |
+| 建立诊断页 | **未做**。用户主要靠体感验证，加诊断页增加复杂度且可能拖慢启动。 |
+| Tab 生命周期精细化管理 | **部分已有**。`TVTabMountGate` 已做「当前+上一页保留」，`TVTabKeepAlive` 已用 `pointerEvents='none'` 隔离隐藏页。各页面已有 `tabActive`/`activeTab` 检查。 |
+| 启动依赖图重构 | **未做**。`core/init/index.ts` 已做并行化（音源预热+播放器恢复后台跑），再拆需要改初始化顺序，风险高。 |

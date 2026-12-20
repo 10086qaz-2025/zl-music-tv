@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
 import { useSystemColorScheme } from './systemColorScheme'
 import { useDayNightScheme } from './dayNightScheme'
@@ -31,22 +31,50 @@ export const useTVThemeMode = (): TVThemeMode => {
 }
 
 /** 读取全局 TV 外观偏好并结合系统深浅色，返回当前生效的完整色板 */
+// 车机（v1.9.101）：当前小时的全局单例订阅。
+//
+// 【原问题】useTVTheme 被 39 个组件调用，每个实例在「按时间」模式下都会
+// 各自创建一个 60 秒的 setInterval —— 39 个定时器每分钟各唤醒一次 JS 线程，
+// 只为检查小时数变没变。车机上这是纯浪费。
+//
+// 【现在】模块级只保留一个定时器 + 一个订阅集合，
+// 所有组件通过 useSyncExternalStore 共享同一份「当前小时」快照。
+// 定时器只在有人订阅时才运行，最后一个订阅者卸载后自动清理。
+let currentHour = new Date().getHours()
+const hourListeners = new Set<() => void>()
+let hourTimer: ReturnType<typeof setInterval> | null = null
+
+const checkHour = () => {
+  const h = new Date().getHours()
+  if (h === currentHour) return
+  currentHour = h
+  for (const listener of hourListeners) listener()
+}
+
+const subscribeHour = (listener: () => void) => {
+  hourListeners.add(listener)
+  // 第一个订阅者：启动定时器
+  if (hourTimer == null) {
+    hourTimer = setInterval(checkHour, 60 * 1000)
+  }
+  return () => {
+    hourListeners.delete(listener)
+    // 最后一个订阅者离开：停掉定时器
+    if (hourListeners.size === 0 && hourTimer != null) {
+      clearInterval(hourTimer)
+      hourTimer = null
+    }
+  }
+}
+
+const getHourSnapshot = () => currentHour
+
 export const useTVTheme = (): TVPalette => {
   const mode = useTVThemeMode()
   const systemScheme = useSystemColorScheme()
   const dayNightScheme = useDayNightScheme()
-  // 「按时间」模式需要当前小时，每分钟刷新一次即可在 6:00/18:00 边界自动切换深浅色
-  const [hour, setHour] = useState(() => new Date().getHours())
-  useEffect(() => {
-    if (mode !== 'auto') return
-    const timer = setInterval(() => {
-      setHour(prev => {
-        const h = new Date().getHours()
-        return prev === h ? prev : h
-      })
-    }, 60 * 1000)
-    return () => clearInterval(timer)
-  }, [mode])
+  // 「按时间」模式需要当前小时，全局共享一个 60s 定时器
+  const hour = useSyncExternalStore(subscribeHour, getHourSnapshot)
   const effective = resolveEffectiveTVTheme(mode, systemScheme, hour, dayNightScheme)
   return getTVPalette(effective === 'light')
 }

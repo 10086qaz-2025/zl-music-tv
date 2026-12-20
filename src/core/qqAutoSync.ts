@@ -45,9 +45,19 @@ export const startQqAutoSync = () => {
   AppState.addEventListener('change', state => {
     if (state === 'active') void run('foreground')
   })
-  setInterval(() => { void run('interval') }, ALIVE_INTERVAL)
+  // 车机（v1.9.101）：定时同步只在 App 前台时执行。
+  //
+  // 【原问题】setInterval 每 20 分钟无条件触发一次网络同步。
+  // 车机场景是「音乐后台播放 + 高德前台导航」，后台期间同步纯属浪费：
+  // 用户看不到界面，网络请求还会和高德抢带宽/CPU。
+  // 而且 QQ 歌单变化不频繁，晚点同步完全没影响。
+  //
+  // 现在：后台跳过，等下次回前台时 AppState 的 foreground 分支会补一次。
+  setInterval(() => {
+    if (AppState.currentState !== 'active') return
+    void run('interval')
+  }, ALIVE_INTERVAL)
 }
-
 /** 手动触发一次（跳过 10 分钟节流），给「设置 → QQ音乐歌单」里的按钮用 */
 export const forceQqAutoSync = async() => {
   const res = await autoSyncImportedPlaylists(true)

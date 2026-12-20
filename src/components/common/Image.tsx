@@ -97,10 +97,21 @@ const Image = memo(({ url, cache, resizeMode = 'cover', style, onError, nativeID
     />
   )
 }, (prevProps, nextProps) => {
+  // 车机（v1.9.101）：补全 memo 比较器。
+  //
+  // 【原问题】比较器只比 url/style/nativeID/fallback，漏了 cache、resizeMode、onError。
+  // 结果：同一个 URL 下如果只改了 resizeMode（cover → contain）或 cache 策略，
+  // 组件不会重新渲染，图片显示模式不会变 —— 表现为「改了属性但界面没反应」。
+  //
+  // 注意：onError 是回调，每次父组件渲染都可能是新函数引用。
+  // 直接比较引用会导致每次都重渲染（memo 失效），所以只比较「是否存在」。
   return prevProps.url == nextProps.url &&
     prevProps.style == nextProps.style &&
     prevProps.nativeID == nextProps.nativeID &&
-    prevProps.fallback === nextProps.fallback
+    prevProps.fallback === nextProps.fallback &&
+    prevProps.cache == nextProps.cache &&
+    prevProps.resizeMode == nextProps.resizeMode &&
+    Boolean(prevProps.onError) === Boolean(nextProps.onError)
 })
 
 export const getSize = (uri: string, success: (width: number, height: number) => void, failure?: (error: any) => void) => {
