@@ -62,19 +62,74 @@ export default () => {
     updateTimeout = null
   }
   const startUpdateTimeout = () => {
-    if (!isScreenOn) return
-    clearUpdateTimeout()
-    // 车机（v1.9.89）：进度刷新间隔从「1000/倍速」放宽到「1500/倍速」。
-    //
-    // getCurrentTime() 每次都会跨线程调原生拿播放位置（BackgroundTimer 本身也是
-    // 独立线程定时器，开销比普通 setInterval 大）。车机上 1 秒刷一次进度条，
-    // 肉眼几乎看不出差别，但 CPU 唤醒次数能少三分之一。
-    // 进度条本身有 CSS 过渡，视觉上依然平滑。
-    updateTimeout = BackgroundTimer.setInterval(() => {
-      getCurrentTime()
-    }, 1500 / settingState.setting['player.playbackRate'])
+  if (!isScreenOn) return
+  clearUpdateTimeout()
+  // 车机（v1.9.89）：进度刷新间隔从「1000/倍速」放宽到「1500/倍速」。
+  //
+  // getCurrentTime() 每次都会跨线程调原生拿播放位置（BackgroundTimer 本身也是
+  // 独立线程定时器，开销比普通 setInterval 大）。车机上 1 秒刷一次进度条，
+  // 肉眼几乎看不出差别，但 CPU 唤醒次数能少三分之一。
+  // 进度条本身有 CSS 过渡，视觉上依然平滑。
+  updateTimeout = BackgroundTimer.setInterval(() => {
     getCurrentTime()
+  }, 1500 / (settingState.setting['player.playbackRate'] || 1))
+  getCurrentTime()
+}
+
+
+// 车机（v1.9.99）：停掉轮询前，主动同步一次进度并保存。
+//
+// 【为什么需要】原设计里「刷新进度条」和「持久化播放位置」绑在一起：
+// getCurrentTime() 既更新 UI，又通过 delaySavePlayInfo() 落盘。
+// 停掉轮询后，后台播放的位置就不再保存 —— 用户切回前台或重启 App
+// 会发现进度停在切后台那一刻。
+//
+// 解决：在「即将停止轮询」这个节点主动读一次位置并保存，
+// 后台期间不再高频读取，但退出时位置是准的。
+const flushProgressOnce = () => {
+  if (!playerState.isPlay) return
+  if (!settingState.setting['player.isSavePlayTime']) return
+  if (playerState.playMusicInfo.isTempPlay) return
+  if (!playerState.playMusicInfo.listId) return
+  const flushId = playerState.musicInfo.id
+  void getPosition().then(position => {
+    // 异步返回时曲目可能已切换，丢弃过期结果
+    if (flushId != playerState.musicInfo.id) return
+    if (position == null) return
+    setNowPlayTime(position)
+    void savePlayInfo({
+      time: position,
+      maxTime: playerState.progress.maxPlayTime,
+      listId: playerState.playMusicInfo.listId!,
+      index: playerState.playInfo.playIndex,
+    })
+  }).catch(() => {})
+}
+
+// 车机（v1.9.99）：统一的状态协调入口。
+//
+// 【为什么需要重构】v1.9.97 的修复有漏洞：只在 AppState 切后台时停掉定时器，
+// 但 startUpdateTimeout() 自己只检查 isScreenOn，不检查 App 是否在前台。
+// 于是后台播放时一旦发生「切歌 / 暂停再播 / 改倍速」，
+// handlePlay() / handleConfigUpdated() 就会把定时器重新拉起来 —— 修复失效。
+//
+// 现在所有「可能改变轮询需求」的事件都走同一个入口 reconcileProgressPolling()，
+// 由它统一决定该开还是该关。这样任何单点事件都无法绕过前后台判断。
+const reconcileProgressPolling = () => {
+  // 三个条件同时满足才需要刷新进度：
+  //   1. App 在前台（后台时界面不可见，刷新纯属浪费）
+  //   2. 屏幕是亮的（灭屏时同样不可见）
+  //   3. 正在播放（暂停时进度不会变）
+  const shouldPoll = isAppActive && isScreenOn && playerState.isPlay
+  if (!shouldPoll) {
+    // 从「需要轮询」变成「不需要」的瞬间，先保存一次位置
+    if (updateTimeout) flushProgressOnce()
+    clearUpdateTimeout()
+    return
   }
+  startUpdateTimeout()
+}
+
 
   const setProgress = (time: number, maxTime?: number) => {
     if (!playerState.musicInfo.id) return
@@ -92,7 +147,7 @@ export default () => {
     void getMaxTime()
     // prevProgressStatus = 'normal'
     // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
-    startUpdateTimeout()
+  reconcileProgressPolling()
   }
   const handlePause = () => {
     // prevProgressStatus = 'paused'
@@ -155,7 +210,7 @@ export default () => {
   // })
 
   const handleConfigUpdated: typeof global.state_event.configUpdated = (keys, settings) => {
-    if (keys.includes('player.playbackRate')) startUpdateTimeout()
+  if (keys.includes('player.playbackRate')) reconcileProgressPolling()
   }
 
 // 车机（v1.9.97）：进度刷新要同时看「屏幕亮」和「App 在前台」。
@@ -170,25 +225,19 @@ let isAppActive = true
 
   const handleScreenStateChanged: Parameters<typeof onScreenStateChange>[0] = (state) => {
   isScreenOn = state == 'ON'
-  // 屏幕亮 + App 在前台，才需要刷新进度
-  if (isScreenOn && isAppActive) {
-    if (playerState.isPlay) startUpdateTimeout()
-  } else clearUpdateTimeout()
+  reconcileProgressPolling()
 }
 
-// 车机（v1.9.97）：App 前后台切换也参与进度刷新的开关判断
+// 车机（v1.9.97 / v1.9.99）：App 前后台切换参与进度刷新的开关判断
 AppState.addEventListener('change', (state) => {
   isAppActive = state === 'active'
-  if (!isAppActive) {
-    // 切到后台（如高德巡航）：停掉每秒的进度轮询，省 CPU
-    clearUpdateTimeout()
-    return
+  reconcileProgressPolling()
+  // 回前台时如果屏幕状态被系统漏报，补一次
+  if (isAppActive && !isScreenOn) {
+    isScreenOn = true
+    reconcileProgressPolling()
   }
-  // 回到前台：恢复进度刷新
-  if (playerState.isPlay) startUpdateTimeout()
-  if (!isScreenOn) handleScreenStateChanged('ON')
 })
-
   global.app_event.on('play', handlePlay)
   global.app_event.on('pause', handlePause)
   global.app_event.on('stop', handleStop)
