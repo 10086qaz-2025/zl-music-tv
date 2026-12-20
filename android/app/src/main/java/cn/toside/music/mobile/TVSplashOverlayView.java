@@ -27,8 +27,16 @@ import android.view.animation.LinearInterpolator;
  * - 2.2s - 2.8s：呼吸过渡（渐变相位 ≤3% 轻度呼吸流动；若冷启动首页已就绪则微幅放大并平滑淡出融入首页）
  */
 public class TVSplashOverlayView extends View {
-  private static final long CORE_SETTLE_MS = 350L;
-  private static final long EXIT_DURATION_MS = 220L;
+  // 车机（v1.9.112）：首页就绪后的额外等待 350ms -> 120ms。
+  //
+  // 注意：实测中这个值往往不是瓶颈 —— 车机冷启动到首页就绪通常已超过 350ms，
+  // 条件 (homeReady && elapsed >= CORE_SETTLE_MS) 早就满足，改小它收益有限。
+  // 真正卡住的是 UI 线程被首页渲染占住（日志里 readyToExit 比 onPreDraw 晚 174ms）。
+  // 但保留 120ms 仍有意义：手机上首页就绪较快时能少等 230ms。
+  private static final long CORE_SETTLE_MS = 120L;
+  // 车机（v1.9.112）：淡出时长 220ms -> 160ms。
+  // 淡出是纯视觉过渡，用户感知不到 60ms 差别，但冷启动能省 60ms。
+  private static final long EXIT_DURATION_MS = 160L;
   // 兜底上限拉长：车机(Android 5.1)冷启动解密 bundle + Hermes + 首帧比手机慢，
   // 原先 5.8s 就强制淡出，RN 还没画出来就露白；现在给足 15s，正常情况仍以 homeReady 为准早退。
   private static final long MAX_COLD_HOLD_MS = 15000L;
@@ -199,6 +207,33 @@ public class TVSplashOverlayView extends View {
   public void markHomeReady() {
     BootTrace.mark("splash: markHomeReady received");
     homeReady = true;
+    // 车机（v1.9.112）：立即尝试启动淡出，不等下一个 ticker 回调。
+    //
+    // 【为什么】原来 markHomeReady 只设标志，真正启动淡出要等 ValueAnimator
+    // 的下一次回调。而首页渲染正在抢 UI 线程，那个回调会被推迟。
+    // 实测：
+    //   +2111ms  JS called markHomeReady
+    //   +2127ms  splash: markHomeReady received   <- 桥接延迟 16ms
+    //   +2302ms  splash: readyToExit              <- 又等 175ms！
+    //
+    // 这里直接调 tryStartExit()，把 175ms 的等待压到接近 0。
+    tryStartExit();
+  }
+
+  /**
+   * 车机（v1.9.112）：满足条件就立刻启动淡出。
+   * 由 markHomeReady() 直接调用，也被 ticker 每帧调用（兜底）。
+   */
+  private void tryStartExit() {
+    if (dismissed || exitStartUptimeMs >= 0L) return;
+    long elapsed = SystemClock.uptimeMillis() - startUptimeMs;
+    if (elapsed < CORE_SETTLE_MS) {
+      // 还没到最小停留时间，交给 ticker 到点再触发
+      return;
+    }
+    BootTrace.mark("splash: readyToExit (immediate), starting fade");
+    exitStartUptimeMs = SystemClock.uptimeMillis();
+    invalidate();
   }
 
   public void dismissImmediately() {
