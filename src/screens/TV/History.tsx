@@ -180,6 +180,8 @@ function TVHistory({
   const [singersLoading, setSingersLoading] = useState(false)
   // 车机（v1.9.96）：歌手网格分批渲染的可见数量
   const [visibleSingerCount, setVisibleSingerCount] = useState(60)
+  // 车机（v1.9.100）：歌单网格分批渲染的可见数量
+  const [visibleSonglistCount, setVisibleSonglistCount] = useState(15)
   const [singerLoadingMore, setSingerLoadingMore] = useState(false)
   const [followedSingers, setFollowedSingers] = useState<TVSingerSummary[]>([])
   const computeInitialSingerGrid = useCallback((winW: number) => {
@@ -1111,6 +1113,8 @@ function TVHistory({
           const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
           if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 500) {
             setVisibleSingerCount(prev => (prev < visibleSingers.length ? prev + 40 : prev))
+          // 歌单网格同样追加
+          setVisibleSonglistCount(prev => (prev < songlists.length ? prev + 10 : prev))
           }
         }}
         onLayout={e => { viewportHRef.current = e.nativeEvent.layout.height }}
@@ -1369,7 +1373,13 @@ function TVHistory({
                       ))
                     }}
                   >
-                    {songlists.map((item, index) => {
+                  {/* 车机（v1.9.100）：歌单网格分批渲染，与歌手网格同样处理。
+                   *
+                   * 原来 songlists.map 全量渲染，翻页加载后所有卡片都挂载在 ScrollView 里，
+                   * 之前渲染的不会被回收。翻到第 5 页时前 4 页的卡片（含封面）都还活着。
+                   *
+                   * 注意：焦点邻居仍按 songlists 完整数组计算，index 不变。 */}
+                  {songlists.slice(0, visibleSonglistCount).map((item, index) => {
                       const key = getSonglistKey(item, index)
                       const total = songlists.length
                       const cols = Math.max(1, songlistCols)

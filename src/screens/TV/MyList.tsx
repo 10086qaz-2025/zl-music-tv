@@ -71,63 +71,84 @@ function TVMyList({
   const [savedCovers, setSavedCovers] = useState<Record<string, string>>({})
   useEffect(() => subscribeTVUserListCovers(setSavedCovers), [])
 
-  useEffect(() => {
-    let mounted = true
-    const load = async() => {
-      const storedCovers = await getTVUserListCovers()
-      const targetIds = [LIST_IDS.LOVE, ...userSonglists.map(list => list.id)]
-      const missingOnline: Array<{ listId: string, music: LX.Music.MusicInfoOnline }> = []
-      const results = await Promise.all(targetIds.map(async(id): Promise<[string, number, string]> => {
-        const musics = await getListMusics(id)
-        // 「我的收藏」不读持久化封面，始终跟随当前收藏歌曲（清空后自动回退音符图标）
-        const savedForId = id === LIST_IDS.LOVE ? undefined : storedCovers[id]
-        const pic = resolvePlaylistCover(
-          savedForId,
-          musics as unknown as ReadonlyArray<{ meta?: { picUrl?: string | null }, pic?: string | null }>,
-        )
-        if (!pic && musics.length) {
-          const firstOnline = musics.find((m): m is LX.Music.MusicInfoOnline => m.source !== 'local')
-          if (firstOnline) missingOnline.push({ listId: id, music: firstOnline })
-        }
-        return [id, musics.length, pic]
-      }))
-      if (!mounted) return
-      const nextCounts = Object.fromEntries(results.map(([id, count]) => [id, count]))
-      const nextCovers = Object.fromEntries(results.map(([id, , pic]) => [id, pic]))
-      lastMyListCountsCache = nextCounts
-      lastMyListCoversCache = nextCovers
-      setSongCounts(nextCounts)
-      setCardCovers(nextCovers)
-      // 对歌单内歌曲不自带 picUrl 的平台（如部分 KW/KG 收藏歌单），静默补拉首曲真实专辑图并缓存
-      for (const entry of missingOnline.slice(0, 6)) {
-        void getPicUrl({ musicInfo: entry.music, listId: entry.listId, isRefresh: false, allowToggleSource: false })
-          .then(url => {
-            if (!mounted || !url) return
-            setCardCovers(prev => {
-              if (prev[entry.listId]) return prev
-              const updated = { ...prev, [entry.listId]: url }
-              lastMyListCoversCache = updated
-              return updated
-            })
-            if (entry.listId !== LIST_IDS.LOVE) {
-              void saveTVUserListCover(entry.listId, url)
-            }
-          })
-          .catch(() => {})
+useEffect(() => {
+  let mounted = true
+  // 车机（v1.9.100）：改为增量加载。
+  //
+  // 【原问题】每次 load() 都对所有歌单调 getListMusics()，即完整读取全部歌曲。
+  // 10 个歌单 × 每个 500 首 = 5000 首的反序列化 + 扫描，只为了算个数量和找张封面。
+  // 而且「歌单内任意歌曲变化」事件会再次触发整套 load —— 加一首歌要重读 10 个歌单。
+  //
+  // 【现在】按 listId 维护轻量摘要（数量 + 封面），只重读「受影响」的歌单。
+  // 事件带 ids 时只重读这些 id；不带 ids 时（歌单结构变化）才全量重读。
+  const load = async(dirtyIds?: string[]) => {
+    const storedCovers = await getTVUserListCovers()
+    const allIds = [LIST_IDS.LOVE, ...userSonglists.map(list => list.id)]
+    // 只重读受影响的 id；未受影响的直接用上一次的缓存摘要
+    const targetIds = dirtyIds
+      ? allIds.filter(id => dirtyIds.includes(id))
+      : allIds
+    const missingOnline: Array<{ listId: string, music: LX.Music.MusicInfoOnline }> = []
+    const results = await Promise.all(targetIds.map(async(id): Promise<[string, number, string]> => {
+      const musics = await getListMusics(id)
+      // 「我的收藏」不读持久化封面，始终跟随当前收藏歌曲（清空后自动回退音符图标）
+      const savedForId = id === LIST_IDS.LOVE ? undefined : storedCovers[id]
+      const pic = resolvePlaylistCover(
+        savedForId,
+        musics as unknown as ReadonlyArray<{ meta?: { picUrl?: string | null }, pic?: string | null }>,
+      )
+      if (!pic && musics.length) {
+        const firstOnline = musics.find((m): m is LX.Music.MusicInfoOnline => m.source !== 'local')
+        if (firstOnline) missingOnline.push({ listId: id, music: firstOnline })
       }
+      return [id, musics.length, pic]
+    }))
+    if (!mounted) return
+    // 合并到已有缓存，而不是整体替换
+    const nextCounts = { ...lastMyListCountsCache }
+    const nextCovers = { ...lastMyListCoversCache }
+    for (const [id, count] of results) nextCounts[id] = count
+    for (const [id, , pic] of results) nextCovers[id] = pic
+    // 已删除的歌单从摘要里清掉
+    for (const id of Object.keys(nextCounts)) {
+      if (!allIds.includes(id)) { delete nextCounts[id]; delete nextCovers[id] }
     }
-    void load()
-    const handleMusicUpdate = (ids: string[]) => {
-      if (ids.some(id => id === LIST_IDS.LOVE || userSonglists.some(list => list.id === id))) void load()
+    lastMyListCountsCache = nextCounts
+    lastMyListCoversCache = nextCovers
+    setSongCounts(nextCounts)
+    setCardCovers(nextCovers)
+    // 对歌单内歌曲不自带 picUrl 的平台（如部分 KW/KG 收藏歌单），静默补拉首曲真实专辑图并缓存
+    for (const entry of missingOnline.slice(0, 6)) {
+      void getPicUrl({ musicInfo: entry.music, listId: entry.listId, isRefresh: false, allowToggleSource: true })
+        .then(url => {
+          if (!mounted || !url) return
+          setCardCovers(prev => {
+            if (prev[entry.listId]) return prev
+            const updated = { ...prev, [entry.listId]: url }
+            lastMyListCoversCache = updated
+            return updated
+          })
+          if (entry.listId !== LIST_IDS.LOVE) {
+            void saveTVUserListCover(entry.listId, url)
+          }
+        })
+        .catch(() => {})
     }
-    const handleListsChanged = () => { void load() }
-    global.app_event.on('myListMusicUpdate', handleMusicUpdate)
-    global.state_event.on('mylistUpdated', handleListsChanged)
-    return () => {
-      mounted = false
-      global.app_event.off('myListMusicUpdate', handleMusicUpdate)
-      global.state_event.off('mylistUpdated', handleListsChanged)
-    }
+  }
+  void load()
+  const handleMusicUpdate = (ids: string[]) => {
+    // 只有影响到本页歌单时才响应，且只重读受影响的那些
+    const dirty = ids.filter(id => id === LIST_IDS.LOVE || userSonglists.some(list => list.id === id))
+    if (dirty.length) void load(dirty)
+  }
+  const handleListsChanged = () => { void load() }
+  global.app_event.on('myListMusicUpdate', handleMusicUpdate)
+  global.state_event.on('mylistUpdated', handleListsChanged)
+  return () => {
+    mounted = false
+    global.app_event.off('myListMusicUpdate', handleMusicUpdate)
+    global.state_event.off('mylistUpdated', handleListsChanged)
+  }
   }, [userSonglists])
   // 手机端操作歌单的结果（由设置页广播），直接显示在本页
   const [importResult, setImportResult] = useState<SonglistResult | null>(() => lastSonglistResultCache)
