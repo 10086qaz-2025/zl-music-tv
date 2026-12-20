@@ -69,12 +69,21 @@ const subscribeHour = (listener: () => void) => {
 
 const getHourSnapshot = () => currentHour
 
+// 非「按时间」模式下用空订阅，完全不启动定时器（对齐 v1.9.100 的行为）
+const noopSubscribe = () => () => { /* noop */ }
+
 export const useTVTheme = (): TVPalette => {
   const mode = useTVThemeMode()
   const systemScheme = useSystemColorScheme()
   const dayNightScheme = useDayNightScheme()
-  // 「按时间」模式需要当前小时，全局共享一个 60s 定时器
-  const hour = useSyncExternalStore(subscribeHour, getHourSnapshot)
+  // 车机（v1.9.108）：只有「按时间」模式才订阅小时变化。
+  // v1.9.101 曾改成无条件订阅，导致所有主题模式都常驻一个 60 秒定时器，
+  // 比原版（v1.9.100 的 if (mode !== 'auto') return）还多。
+  // 现在：全局单例 + 仅 auto 模式订阅，既省掉 39 个定时器，也不多跑一个。
+  const hour = useSyncExternalStore(
+    mode === 'auto' ? subscribeHour : noopSubscribe,
+    getHourSnapshot,
+  )
   const effective = resolveEffectiveTVTheme(mode, systemScheme, hour, dayNightScheme)
   return getTVPalette(effective === 'light')
 }
