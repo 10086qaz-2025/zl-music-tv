@@ -11,6 +11,37 @@ type CacheValue = LimitDetailCache | ListInfo
 const cache = new Map<string, CacheValue>()
 const LIST_LOAD_LIMIT = 30
 
+// 车机（v1.9.102）：给歌单缓存加 LRU 上限。
+//
+// 【原问题】cache 是无限增长的 Map。用户浏览歌单越多，缓存越大，
+// 每个条目里是完整的歌单数据（含每首歌的元信息）。
+// 车机可用内存只有 268MB，浏览 50 个歌单后这里可能占几十 MB。
+//
+// 【现在】最多保留 20 个歌单的缓存（约等于用户近期访问的几个），
+// 超出后按「最久未使用」淘汰。Map 的迭代顺序就是插入顺序，
+// 所以「读命中时删除再插入」即可实现 LRU。
+const MAX_CACHE_ENTRIES = 20
+
+const touchCache = (key: string): CacheValue | undefined => {
+  const value = cache.get(key)
+  if (value === undefined) return undefined
+  // 命中：移到末尾（标记为最近使用）
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+const putCache = (key: string, value: CacheValue) => {
+  if (cache.has(key)) cache.delete(key)
+  cache.set(key, value)
+  // 超出上限：淘汰最久未使用的（Map 的第一个）
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
 
 /**
  * 获取排序列表
@@ -71,14 +102,14 @@ export const clearList = () => {
 export const getList = async(source: LX.OnlineSource, tabId: string, sortId: string, page: number, isRefresh = false): Promise<ListInfo> => {
   let pageKey = `slist__${source}__${sortId}__${tabId}__${page}`
 
-  let listCache = cache.get(pageKey) as ListInfo
+  let listCache = touchCache(pageKey) as ListInfo
   if (listCache) {
     if (isRefresh) cache.delete(pageKey)
     else return listCache
   }
 
   return musicSdk[source]?.songList.getList(sortId, tabId, page).then((result: ListInfo) => {
-    cache.set(pageKey, result)
+  putCache(pageKey, result)
     return result
     // if (pageKey != listInfo.key) return
     // setList(result, tabId, sortId, page)
@@ -98,8 +129,8 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
   const prevPageKey = `sdetail__${source}__${id}__${page - 1}`
   const tempListKey = `sdetail__${source}__${id}__temp`
 
-  let listCache = cache.get(listKey) as LimitDetailCache
-  if (!listCache) cache.set(listKey, listCache = new Map())
+  let listCache = touchCache(listKey) as LimitDetailCache
+  if (!listCache) putCache(listKey, listCache = new Map())
   let sourcePage = 0
   {
     const prevPageData = listCache.get(prevPageKey) as DetailPageCache
@@ -120,6 +151,11 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
     const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
     if (tempList) {
       listCache.delete(tempListKey)
+        // 车机（v1.9.102）：内层分页缓存也限制上限，最多保留 10 页
+        if (listCache.size >= 10) {
+          const firstKey = listCache.keys().next().value
+          if (firstKey !== undefined) listCache.delete(firstKey)
+        }
       listCache.set(`sdetail__${source}__${id}__${p}`, {
         data: {
           ...result,
@@ -137,6 +173,11 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
         if (result.list.length) listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
         break
       }
+        // 车机（v1.9.102）：内层分页缓存也限制上限，最多保留 10 页
+        if (listCache.size >= 10) {
+          const firstKey = listCache.keys().next().value
+          if (firstKey !== undefined) listCache.delete(firstKey)
+        }
       listCache.set(`sdetail__${source}__${id}__${p}`, {
         data: {
           ...result,
@@ -181,7 +222,7 @@ export const getListDetail = async(id: string, source: LX.OnlineSource, page: nu
   const listKey = `sdetail__${source}__${id}`
   const pageKey = `sdetail__${source}__${id}__${page}`
 
-  let listCache = cache.get(listKey) as LimitDetailCache
+  let listCache = touchCache(listKey) as LimitDetailCache
   if (!listCache || isRefresh) {
     cache.set(listKey, listCache = new Map())
   }
@@ -202,7 +243,7 @@ export const getListDetail = async(id: string, source: LX.OnlineSource, page: nu
 export const getListDetailAll = async(source: LX.OnlineSource, id: string, isRefresh = false): Promise<LX.Music.MusicInfoOnline[]> => {
   // console.log(tabId)
   const listKey = `sdetail__${source}__${id}`
-  let listCache = cache.get(listKey) as LimitDetailCache
+  let listCache = touchCache(listKey) as LimitDetailCache
   if (!listCache || isRefresh) {
     cache.set(listKey, listCache = new Map())
   }

@@ -88,7 +88,20 @@ export interface TVSingerPageResult {
 
 const TX_SINGER_PAGE_SIZE = 80
 const WY_SINGER_PAGE_SIZE = 60
+// 车机（v1.9.102）：歌手分页缓存加 LRU 上限。
+// 原先是无限增长，浏览越多歌手页缓存越大。车机可用内存只有 268MB。
+const MAX_SINGER_CACHE = 12
 const singerPageCache = new Map<string, TVSingerPageResult>()
+
+const putSingerCache = (key: string, value: TVSingerPageResult) => {
+  if (singerPageCache.has(key)) singerPageCache.delete(key)
+  singerPageCache.set(key, value)
+  while (singerPageCache.size > MAX_SINGER_CACHE) {
+    const oldest = singerPageCache.keys().next().value
+    if (oldest === undefined) break
+    singerPageCache.delete(oldest)
+  }
+}
 
 const fetchTxSingersPage = async(area: TVSingerArea, gender: TVSingerGender, page: number): Promise<TVSingerPageResult> => {
   const sin = Math.max(0, (page - 1) * TX_SINGER_PAGE_SIZE)
@@ -157,7 +170,7 @@ export const getTVSingersPage = async(params: {
   ).catch(() => emptyResult)
 
   if (primaryRes.list.length) {
-    singerPageCache.set(cacheKey, primaryRes)
+    putSingerCache(cacheKey, primaryRes)
     return primaryRes
   }
 
@@ -169,7 +182,7 @@ export const getTVSingersPage = async(params: {
       : fetchWySingersPage(area, gender, page)
     ).catch(() => emptyResult)
     if (fallbackRes.list.length) {
-      singerPageCache.set(`${fallbackRes.resolvedSource}_${area}_${gender}_${page}`, fallbackRes)
+    putSingerCache(`${fallbackRes.resolvedSource}_${area}_${gender}_${page}`, fallbackRes)
       return fallbackRes
     }
   }

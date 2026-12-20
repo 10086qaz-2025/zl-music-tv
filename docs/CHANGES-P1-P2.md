@@ -673,3 +673,108 @@ export const useTVTheme = (): TVPalette => {
 | 建立诊断页 | **未做**。用户主要靠体感验证，加诊断页增加复杂度且可能拖慢启动。 |
 | Tab 生命周期精细化管理 | **部分已有**。`TVTabMountGate` 已做「当前+上一页保留」，`TVTabKeepAlive` 已用 `pointerEvents='none'` 隔离隐藏页。各页面已有 `tabActive`/`activeTab` 检查。 |
 | 启动依赖图重构 | **未做**。`core/init/index.ts` 已做并行化（音源预热+播放器恢复后台跑），再拆需要改初始化顺序，风险高。 |
+---
+
+## v1.9.102 — 缓存无上限问题（内存优化）
+
+### 问题证据
+
+排查全项目 `new Map<string, ...>` 时发现三个**无上限缓存**：
+
+| 文件 | 变量 | 原状态 |
+|---|---|---|
+| `src/core/songlist.ts` | `cache` | 无限增长 |
+| `src/core/leaderboard.ts` | `cache` | 无限增长 |
+| `src/core/tvSinger.ts` | `singerPageCache` | 无限增长 |
+
+**后果**：用户浏览歌单/榜单/歌手越多，缓存越大。每个条目是**完整的列表数据**
+（含每首歌的元信息、封面 URL、歌词 URL 等）。
+
+车机可用内存只有 268 MB，浏览 50 个歌单后这些缓存可能占几十 MB。
+
+### 改动内容
+
+**统一加 LRU（最近最少使用）淘汰**：
+
+```typescript
+// songlist.ts
+const MAX_CACHE_ENTRIES = 20
+
+const touchCache = (key: string): CacheValue | undefined => {
+  const value = cache.get(key)
+  if (value === undefined) return undefined
+  // 命中：移到末尾（标记为最近使用）
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+const putCache = (key: string, value: CacheValue) => {
+  if (cache.has(key)) cache.delete(key)
+  cache.set(key, value)
+  // 超出上限：淘汰最久未使用的（Map 的第一个）
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+```
+
+**各缓存上限**：
+
+| 文件 | 上限 | 理由 |
+|---|---|---|
+| `songlist.ts` | 20 个歌单 | 用户近期访问的几个 |
+| `songlist.ts`（内层分页） | 10 页 | 每页 30 首 = 300 首 |
+| `leaderboard.ts` | 8 个榜单 | 榜单数量本来就少 |
+| `tvSinger.ts` | 12 页歌手 | 每页 60 位 |
+
+**原理**：`Map` 的迭代顺序就是插入顺序，所以「读命中时删除再插入」即可实现 LRU。
+
+### 预期效果
+
+| 场景 | 之前 | 之后 |
+|---|---|---|
+| 浏览 50 个歌单 | 缓存 50 个（持续增长） | **最多 20 个** |
+| 长时间使用后内存 | 持续增长 | **稳定在上限** |
+
+### 验证方法
+
+车机上：
+1. 连续浏览 10+ 个歌单
+2. 再浏览 10+ 个榜单
+3. 观察是否变卡（内存压力）
+4. 返回之前看过的歌单，看是否能秒开（LRU 命中）
+
+### 风险
+
+| 风险 | 说明 | 缓解 |
+|---|---|---|
+| 返回旧页面需重新加载 | 超出上限的歌单被淘汰 | 上限 20 足够覆盖正常浏览 |
+| 淘汰正在使用的缓存 | 极端情况下 | `listCache !== cache.get(listKey)` 已有守卫 |
+
+---
+
+## v1.9.102 — 排查结果：其他项已优化过
+
+排查后发现以下几项**项目里已经做好了**，不需要改：
+
+| 检查项 | 现状 |
+|---|---|
+| FlatList 的 `getItemLayout` | Detail/Queue/Search/Singer **都有** |
+| `useProgress` 是否轮询 | **事件驱动**，不是轮询 |
+| `TVHeroShelf` 进度订阅 | 已做**叶子订阅**，不会带动整页重渲染 |
+| `themes.ts`（4036 行） | TV 模式下 `initTheme` **直接 return**，不加载 |
+| `dataInit` 的 `musicSdkInit` | 已经是 `void`（不阻塞） |
+| 启动预读 | 9 个 key 都是必需的 |
+| `useBufferProgress` | 只在手机版页面用，TV 不用 |
+| `usePlayerProgress` | **无人调用**（死代码） |
+
+### 发现但未修的问题
+
+| 问题 | 为什么没修 |
+|---|---|
+| `plugins/player/hook.ts` 的 `usePlayerProgress` 有轮询 | **无人调用**，是死代码。删了没收益，留着也没影响。 |
+| `Preferences.tsx` 的 `scrollToItem` | 依赖 `onTVFocusChange`，触屏点击也会触发。不能改 `removeClippedSubviews`。 |
+| `Home.tsx` 有 23 个 `useEffect` | 结构复杂但已优化（memo + 叶子订阅），拆分风险大于收益。 |

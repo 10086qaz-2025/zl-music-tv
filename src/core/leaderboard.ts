@@ -32,6 +32,28 @@ type CacheValue = Map<string, PageCache | ListDetailInfo['list']>
 const cache = new Map<string, CacheValue>()
 const LIST_LOAD_LIMIT = 30
 
+// 车机（v1.9.102）：排行榜缓存加 LRU 上限。
+// 原先是无限增长，浏览越多榜单缓存越大（每个条目是完整榜单分页数据）。
+const MAX_CACHE_ENTRIES = 8
+
+const putCache = (key: string, value: CacheValue) => {
+  if (cache.has(key)) cache.delete(key)
+  cache.set(key, value)
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
+const touchCache = (key: string): CacheValue | undefined => {
+  const value = cache.get(key)
+  if (value === undefined) return undefined
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
 export const getBoardsList = async(source: LX.OnlineSource) => {
   // const source = (await getLeaderboardSetting()).source as LX.OnlineSource
   if (leaderboardState.boards[source]) return leaderboardState.boards[source].list
@@ -52,8 +74,8 @@ const getListLimit = async(source: LX.OnlineSource, bangId: string, page: number
   const prevPageKey = `${source}__${bangId}__${page - 1}`
   const tempListKey = `${source}__${bangId}__temp`
 
-  let listCache = cache.get(listKey)!
-  if (!listCache) cache.set(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
+  let listCache = touchCache(listKey)!
+  if (!listCache) putCache(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
   let sourcePage = 0
   {
     const prevPageData = listCache.get(prevPageKey) as PageCache
@@ -113,7 +135,7 @@ export const getListDetail = async(id: string, page: number, isRefresh = false):
 
   let listCache = cache.get(listKey)
   if (!listCache || isRefresh) {
-    cache.set(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
+    putCache(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
   }
 
   let pageCache = listCache.get(pageKey) as PageCache
@@ -132,9 +154,9 @@ export const getListDetailAll = async(id: string, isRefresh = false): Promise<LX
   const [source, bangId] = id.split('__') as [LX.OnlineSource, string]
   // console.log(tabId)
   const listKey = `${source}__${bangId}`
-  let listCache = cache.get(listKey)!
+  let listCache = touchCache(listKey)!
   if (!listCache || isRefresh) {
-    cache.set(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
+    putCache(listKey, listCache = new Map<string, PageCache | LX.Music.MusicInfoOnline[]>())
   }
 
   const loadData = async(page: number): Promise<ListDetailInfo> => {
