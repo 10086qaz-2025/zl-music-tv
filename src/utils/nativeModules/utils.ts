@@ -101,6 +101,16 @@ export const getMemoryInfo = async(): Promise<MemoryInfo | null> => {
   }
 }
 
+// 车机（v1.9.110）：把 boot_trace.log 导出到文件管理器能看到的目录。
+// 返回 { path, fileName, isPublic }，path 直接显示给用户。
+export const exportBootTrace = async(): Promise<{ path: string, fileName: string, isPublic: boolean } | null> => {
+  try {
+    return (await (UtilsModule as any).exportBootTrace()) ?? null
+  } catch {
+    return null
+  }
+}
+
 // 在偏好页一键实时预览暗黑 / 亮色两套原生 60fps 开机动画
 export const previewBootAnimation = (isLight: boolean) => {
   try { UtilsModule.previewBootAnimation(isLight) } catch { /* 原生侧不可用时静默 */ }

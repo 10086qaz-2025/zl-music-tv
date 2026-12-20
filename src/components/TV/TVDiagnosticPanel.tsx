@@ -3,7 +3,7 @@ import { ScrollView, View, Pressable, AppState } from 'react-native'
 import TVText from '@/components/TV/TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
-import { readBootTrace, getMemoryInfo, type MemoryInfo } from '@/utils/nativeModules/utils'
+import { readBootTrace, getMemoryInfo, exportBootTrace, type MemoryInfo } from '@/utils/nativeModules/utils'
 import { getSwitchRecords, getPollStats, resetPollStats } from '@/utils/perfProbe'
 import { useIsPlay } from '@/store/player/hook'
 
@@ -41,6 +41,9 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
   const [polls, setPolls] = useState(getPollStats())
   const [appState, setAppState] = useState(AppState.currentState)
   const [loading, setLoading] = useState(false)
+  // 车机（v1.9.110）：导出日志到文件
+  const [exporting, setExporting] = useState(false)
+  const [exportResult, setExportResult] = useState<{ ok: boolean, path: string } | null>(null)
 
   const refresh = useCallback(async() => {
     setLoading(true)
@@ -55,6 +58,22 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
       setLoading(false)
     }
   }, [])
+  const handleExport = useCallback(async() => {
+    setExporting(true)
+    try {
+      const res = await exportBootTrace()
+      if (res?.path) {
+        setExportResult({ ok: true, path: res.path })
+      } else {
+        setExportResult({ ok: false, path: '（导出失败，可能是存储权限问题）' })
+      }
+    } catch (e) {
+      setExportResult({ ok: false, path: String(e) })
+    } finally {
+      setExporting(false)
+    }
+  }, [])
+
 
   useEffect(() => {
     if (!visible) return
@@ -77,6 +96,14 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
         <View style={styles.header}>
           <TVText variant="pageTitle" style={styles.title}>性能观察</TVText>
           <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => { void handleExport() }}
+              style={[styles.btn, { borderColor: palette.accentBorder, backgroundColor: palette.accentBg }]}
+            >
+              <TVText variant="body" style={styles.btnText}>
+                {exporting ? '导出中…' : '导出日志'}
+              </TVText>
+            </Pressable>
             <Pressable onPress={() => { void refresh() }} style={[styles.btn, { borderColor: palette.border }]}>
               <TVText variant="body" style={styles.btnText}>{loading ? '读取中…' : '刷新'}</TVText>
             </Pressable>
@@ -85,6 +112,23 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
             </Pressable>
           </View>
         </View>
+
+        {exportResult ? (
+          <View style={[styles.exportBox, { borderColor: palette.accentBorder, backgroundColor: palette.accentBg }]}>
+            <TVText variant="body" style={styles.exportTitle}>
+              {exportResult.ok ? '已导出，用文件管理器打开这个路径：' : '导出失败'}
+            </TVText>
+            <TVText variant="caption" style={styles.exportPath}>
+              {exportResult.path}
+            </TVText>
+            {exportResult.ok ? (
+              <TVText variant="caption" color={palette.subtext} style={styles.note}>
+                文件里包含：完整启动时间线 + 导出时的内存/设备信息。
+                把它拷到电脑上发给我即可，不需要截图。
+              </TVText>
+            ) : null}
+          </View>
+        ) : null}
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
           {/* ── 三、后台状态 ── */}
@@ -218,6 +262,22 @@ const styles = {
   smallBtnText: { fontSize: tvFont(16) },
   scroll: { flexGrow: 0, maxHeight: '84%' as const },
   scrollContent: { paddingBottom: tvSize(12) },
+  exportBox: {
+    borderWidth: 1,
+    borderRadius: tvSize(12),
+    padding: tvSize(12),
+    marginBottom: tvSize(10),
+  },
+  exportTitle: {
+    fontSize: tvFont(18),
+    fontWeight: '800' as const,
+  },
+  exportPath: {
+    fontSize: tvFont(16),
+    lineHeight: tvFont(24),
+    marginTop: tvSize(6),
+    fontFamily: 'monospace',
+  },
   sectionTitle: {
     fontSize: tvFont(22),
     fontWeight: '900' as const,

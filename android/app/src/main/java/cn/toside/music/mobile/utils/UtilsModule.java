@@ -673,6 +673,115 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   /**
+   * 车机（v1.9.110）：把 boot_trace.log 导出到用户能找到的地方。
+   *
+   * 【为什么需要】之前只能靠截图看诊断页。其实日志本来就在磁盘上，
+   * 只是路径藏在 Android/data/<pkg>/files/ 里，用户不容易找到、也不好传出来。
+   *
+   * 【导出到哪】优先公共目录（文件管理器能直接看到）：
+   *   /sdcard/ZL音乐诊断/zlm-boot-<时间>.log
+   * 失败则回退到应用外部私有目录（同样是文件可见，只是路径深一点）。
+   *
+   * 【为什么不用分享 Intent】Android 5.1 车机上分享面板行为不确定，
+   * 而且用户需要的是「把文件拿到电脑上」，直接给路径最直接。
+   */
+  @ReactMethod
+  public void exportBootTrace(Promise promise) {
+    try {
+      String content = "";
+      String srcPath = cn.toside.music.mobile.BootTrace.tracePath(reactContext);
+      File src = new File(srcPath);
+      if (src.exists()) {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        java.io.FileInputStream fis = new java.io.FileInputStream(src);
+        try {
+          byte[] buf = new byte[4096];
+          int n;
+          while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+        } finally {
+          try { fis.close(); } catch (Throwable ignored) {}
+        }
+        content = bos.toString("UTF-8");
+      }
+      if (content.length() == 0) {
+        content = "（boot_trace.log 为空或不存在）\n路径: " + srcPath + "\n";
+      }
+
+      // 加上诊断页上那些不在 boot_trace.log 里的信息
+      StringBuilder sb = new StringBuilder(content);
+      sb.append("\n\n===== 运行时状态（导出时）=====\n");
+      try {
+        android.app.ActivityManager am = (android.app.ActivityManager)
+            reactContext.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        Runtime rt = Runtime.getRuntime();
+        sb.append("Java 堆: ").append((rt.totalMemory() - rt.freeMemory()) / 1048576).append(" / ")
+          .append(rt.maxMemory() / 1048576).append(" MB\n");
+        sb.append("系统可用: ").append(mi.availMem / 1048576).append(" / ")
+          .append(mi.totalMem / 1048576).append(" MB\n");
+        sb.append("低内存标志: ").append(mi.lowMemory).append("\n");
+      } catch (Throwable t) {
+        sb.append("内存信息读取失败: ").append(t).append("\n");
+      }
+      sb.append("设备: ").append(android.os.Build.MODEL)
+        .append(" / Android ").append(android.os.Build.VERSION.RELEASE)
+        .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
+
+      String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+          .format(new java.util.Date());
+      String fileName = "zlm-boot-" + stamp + ".log";
+
+      // 目标 1：公共目录（文件管理器最容易看到）
+      File outDir = new File(android.os.Environment.getExternalStorageDirectory(), "ZL音乐诊断");
+      String savedPath = null;
+      try {
+        if (!outDir.exists()) outDir.mkdirs();
+        File out = new File(outDir, fileName);
+        java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+        try {
+          fos.write(sb.toString().getBytes("UTF-8"));
+          fos.flush();
+        } finally {
+          try { fos.close(); } catch (Throwable ignored) {}
+        }
+        savedPath = out.getAbsolutePath();
+      } catch (Throwable t) {
+        android.util.Log.w("UtilsModule", "exportBootTrace: public dir failed", t);
+      }
+
+      // 目标 2：应用外部私有目录（备用，一定可写）
+      if (savedPath == null) {
+        try {
+          File dir2 = reactContext.getExternalFilesDir(null);
+          if (dir2 == null) dir2 = reactContext.getFilesDir();
+          File out2 = new File(dir2, fileName);
+          java.io.FileOutputStream fos2 = new java.io.FileOutputStream(out2);
+          try {
+            fos2.write(sb.toString().getBytes("UTF-8"));
+            fos2.flush();
+          } finally {
+            try { fos2.close(); } catch (Throwable ignored) {}
+          }
+          savedPath = out2.getAbsolutePath();
+        } catch (Throwable t) {
+          promise.reject("exportBootTrace failed", t);
+          return;
+        }
+      }
+
+      com.facebook.react.bridge.WritableMap map =
+          com.facebook.react.bridge.Arguments.createMap();
+      map.putString("path", savedPath);
+      map.putString("fileName", fileName);
+      map.putBoolean("isPublic", !savedPath.contains("/Android/data/"));
+      promise.resolve(map);
+    } catch (Throwable t) {
+      promise.reject("exportBootTrace failed", t);
+    }
+  }
+
+  /**
    * 车机（v1.9.109）：读取 boot_trace.log 全文，供设置页的诊断面板显示。
    *
    * 这个文件里已经有 20+ 个原生打点（进程创建、Activity.onCreate、super.onCreate、
