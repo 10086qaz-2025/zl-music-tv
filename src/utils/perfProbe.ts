@@ -1,31 +1,118 @@
 /**
- * 车机（v1.9.109）：极简性能观察。
+ * 车机（v1.9.114）：极简性能观察 —— 修正计数口径。
  *
- * 【设计原则】
- *   1. 零常驻开销 —— 没有定时器、没有每帧采样、不写磁盘
- *   2. 只保留最近几次记录（环形缓冲，最多 12 条）
- *   3. 数据只在内存里，不联网、不记录账号/Cookie
- *   4. 诊断本身出问题不能影响播放（所有调用都在 try 里）
+ * 【v1.9.109 版本的缺陷（外部审查指出，已核实）】
  *
- * 【测什么】
- *   - 切 Tab：从点击到目标页 commit 完成
- *   - 后台轮询：后台期间进度轮询的实际启动次数（验证 v1.9.99 的修复是否真生效）
+ * 1. 后台轮询计数是「整个会话累计」的单一计数器：
+ *    `pollStartCount++` 不区分当时 App 在前台还是后台。
+ *    而回前台时本来就会重启定时器（这是正常行为），
+ *    所以「回前台后数字涨了」根本不能推出「后台在轮询」—— 假阳性。
  *
- * 【不测什么】
- *   - 帧率（需要 requestAnimationFrame 循环，开销不可接受）
- *   - CPU 曲线（同上）
- *   - 内存曲线（只有手动刷新时读一次）
+ * 2. Tab 切换计时终点在父组件 effect 里，
+ *    不能证明目标页面已经显示（effect 可能先于 layout 完成）。
+ *    而且没有区分「首次访问 / 保活返回 / 卸载后重建」。
+ *
+ * 【本版修正】
+ *
+ * - 轮询按 AppState 分桶：active / background / inactive / unknown
+ * - 区分 timerStart / timerTick / immediateRead / flushRead 四类
+ * - Tab 切换记录 token，快速连切时旧记录作废
+ * - 记录三类切换：first（首次）/ warm（保活返回）/ remount（重建）
+ *
+ * 【仍然诚实说明局限】
+ *
+ * - AppState 与系统后台调度边界本身有误差
+ * - 只覆盖已埋点位置，不代表其他后台任务为零
+ * - Tab 计时终点是「effect 提交」，不是「像素上屏」，也不是「可交互」
+ * - 这些数字只能用于同口径下的版本对比，不能当作绝对性能指标
  */
 
+// ── App 可见性 ────────────────────────────────────────────────────
+//
+// 用 unknown 而不是默认 active：AppState.currentState 在启动早期
+// 可能是 null，不能强行归为 active。
+
+export type Visibility = 'active' | 'background' | 'inactive' | 'unknown'
+
+let currentVisibility: Visibility = 'unknown'
+
+export const setVisibility = (state: string | null | undefined) => {
+  if (state === 'active') currentVisibility = 'active'
+  else if (state === 'background') currentVisibility = 'background'
+  else if (state === 'inactive') currentVisibility = 'inactive'
+  else currentVisibility = 'unknown'
+}
+
+export const getVisibility = (): Visibility => currentVisibility
+
+// ── 轮询分桶 ──────────────────────────────────────────────────────
+
+export type PollKind = 'timerStart' | 'timerTick' | 'immediateRead' | 'flushRead'
+
+interface Bucket {
+  timerStart: number
+  timerTick: number
+  immediateRead: number
+  flushRead: number
+}
+
+const emptyBucket = (): Bucket => ({ timerStart: 0, timerTick: 0, immediateRead: 0, flushRead: 0 })
+
+const buckets: Record<Visibility, Bucket> = {
+  active: emptyBucket(),
+  background: emptyBucket(),
+  inactive: emptyBucket(),
+  unknown: emptyBucket(),
+}
+
+/**
+ * 记录一次轮询事件。
+ *
+ * 关键：按「事件发生时的实际状态」归类。
+ * 回前台后重启定时器会记进 active 桶，不会污染 background 桶。
+ */
+export const notePoll = (kind: PollKind) => {
+  try {
+    buckets[currentVisibility][kind] += 1
+  } catch { /* 诊断失败不影响播放 */ }
+}
+
+export interface PollStats {
+  active: Bucket
+  background: Bucket
+  inactive: Bucket
+  unknown: Bucket
+}
+
+export const getPollStats = (): PollStats => ({
+  active: { ...buckets.active },
+  background: { ...buckets.background },
+  inactive: { ...buckets.inactive },
+  unknown: { ...buckets.unknown },
+})
+
+export const resetPollStats = () => {
+  for (const k of ['active', 'background', 'inactive', 'unknown'] as Visibility[]) {
+    buckets[k] = emptyBucket()
+  }
+}
+
+// ── Tab 切换 ──────────────────────────────────────────────────────
+
+/**
+ * 切换类型：
+ * - first   首次进入该 Tab（要构建页面）
+ * - warm    保活返回（页面还在，只是显示）
+ * - remount 曾访问过但已被卸载，需要重建
+ */
+export type SwitchKind = 'first' | 'warm' | 'remount'
+
 export interface SwitchRecord {
-  /** 目标 Tab 名 */
-  to: string
-  /** 从哪个 Tab 来 */
   from: string
-  /** 首次进入该 Tab / 再次返回 */
-  firstTime: boolean
-  /** 点击 → commit 完成的毫秒数 */
-  ms: number
+  to: string
+  kind: SwitchKind
+  /** 请求发出 → effect 提交 的毫秒数 */
+  commitMs: number
   /** 记录时刻 */
   at: string
 }
@@ -33,41 +120,61 @@ export interface SwitchRecord {
 const MAX_RECORDS = 12
 const records: SwitchRecord[] = []
 
+/** 递增 token：快速连切时，旧请求的回调看到 token 不匹配就丢弃 */
+let switchToken = 0
+let pending: { token: number, from: string, to: string, kind: SwitchKind, t0: number } | null = null
+
 const nowText = () => {
   const d = new Date()
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-/** 记录一次 Tab 切换。pending 由 beginTabSwitch 返回。 */
-export const recordTabSwitch = (pending: number | null, from: string, to: string, firstTime: boolean) => {
-  if (pending == null) return
-  const ms = Math.round(performance.now() - pending)
-  // 少于 16ms 视为异常（可能没真正切换），不记录以免污染数据
-  if (ms < 0 || ms > 30000) return
-  records.push({ to, from, firstTime, ms, at: nowText() })
-  if (records.length > MAX_RECORDS) records.shift()
+/**
+ * 开始记录一次切换。返回 token，调用方在 effect 里传回来。
+ *
+ * @param everVisited 该 Tab 是否在本会话中被访问过（决定 first vs warm/remount）
+ * @param stillMounted 该 Tab 当前是否仍挂载（决定 warm vs remount）
+ */
+export const beginTabSwitch = (from: string, to: string, everVisited: boolean, stillMounted: boolean): number => {
+  try {
+    switchToken += 1
+    const kind: SwitchKind = !everVisited ? 'first' : (stillMounted ? 'warm' : 'remount')
+    pending = { token: switchToken, from, to, kind, t0: performance.now() }
+    return switchToken
+  } catch {
+    return -1
+  }
 }
 
-export const beginTabSwitch = (): number => {
+/**
+ * 结束记录。token 不匹配则丢弃（说明用户在测量期间又切了一次）。
+ */
+export const endTabSwitch = (token: number) => {
   try {
-    return performance.now()
-  } catch {
-    return 0
-  }
+    if (!pending || pending.token !== token) return
+    const ms = Math.round(performance.now() - pending.t0)
+    // 过滤明显异常值
+    if (ms < 0 || ms > 30000) { pending = null; return }
+    records.push({ from: pending.from, to: pending.to, kind: pending.kind, commitMs: ms, at: nowText() })
+    if (records.length > MAX_RECORDS) records.shift()
+    pending = null
+  } catch { /* 诊断失败不影响切换 */ }
 }
 
 export const getSwitchRecords = (): SwitchRecord[] => records.slice()
 
-// ── 后台进度轮询计数 ──────────────────────────────────────────────
-//
-// v1.9.99 声称「后台期间零轮询」，但没有实测手段。
-// 这里加一个纯计数器：轮询真正启动时 +1。后台待几分钟后看这个数字，
-// 如果还在涨，说明 reconcile 逻辑仍有漏洞。
-let pollStartCount = 0
-let pollTickCount = 0
-
-export const notePollStarted = () => { pollStartCount++ }
-export const notePollTick = () => { pollTickCount++ }
-export const getPollStats = () => ({ starts: pollStartCount, ticks: pollTickCount })
-export const resetPollStats = () => { pollStartCount = 0; pollTickCount = 0 }
+export const getSwitchSummary = () => {
+  const byKind = (k: SwitchKind) => records.filter(r => r.kind === k)
+  const avg = (list: SwitchRecord[]) => list.length
+    ? Math.round(list.reduce((s, r) => s + r.commitMs, 0) / list.length)
+    : null
+  const first = byKind('first')
+  const warm = byKind('warm')
+  const remount = byKind('remount')
+  return {
+    first: { count: first.length, avg: avg(first) },
+    warm: { count: warm.length, avg: avg(warm) },
+    remount: { count: remount.length, avg: avg(remount) },
+  }
+}

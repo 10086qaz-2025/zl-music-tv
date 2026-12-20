@@ -4,27 +4,24 @@ import TVText from '@/components/TV/TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
 import { readBootTrace, getMemoryInfo, exportBootTrace, type MemoryInfo } from '@/utils/nativeModules/utils'
-import { getSwitchRecords, getPollStats, resetPollStats } from '@/utils/perfProbe'
+import { getSwitchRecords, getSwitchSummary, getPollStats, resetPollStats, getVisibility } from '@/utils/perfProbe'
 import { useIsPlay } from '@/store/player/hook'
 
 /**
- * 车机（v1.9.109）：极简性能观察页。
+ * 车机（v1.9.114）：极简性能观察 —— 修正计数口径。
  *
- * 【设计原则】
- *   1. 零常驻开销 —— 无定时器、无每帧采样、不写磁盘
- *   2. 只在打开时读一次，手动点「刷新」才重读
- *   3. 数据只在内存，不联网、不记录账号/Cookie
- *   4. 诊断失败不影响播放（所有原生调用都有 try/catch 兜底）
+ * 【v1.9.109 版本的缺陷（外部审查指出，已核实）】
  *
- * 【三组数据】
- *   一、启动：直接读原生 BootTrace 的 boot_trace.log（20+ 个原生打点，零额外开销）
- *   二、切 Tab：perfProbe 记录最近 12 次切换耗时（区分首次/再次）
- *   三、后台：前后台状态、播放状态、进度轮询启动次数与 tick 次数
+ * 1. 轮询计数是单一累计值，回前台重启定时器也算进去，
+ *    所以「数字涨了」不能推出「后台在轮询」—— 假阳性。
+ *    本版按 AppState 分桶：前台/后台/不活跃/未知，各分 4 类事件。
  *
- * 【怎么判断】
- *   启动：看相邻两行的时间差，差值大的那段就是瓶颈
- *   切 Tab：首次进入 vs 再次进入，前者慢说明页面构建重，后者慢说明渲染重
- *   后台：后台待几分钟后回来看「轮询启动」是否还是 0。若在涨，说明后台仍在轮询
+ * 2. Tab 计时终点在父 effect，不能证明页面已显示。
+ *    本版明确标注为「请求 → effect 提交」，不是上屏，也不是可交互。
+ *    并区分首次 / 保活返回 / 卸载后重建三类。
+ *
+ * 【诚实标注局限】
+ * 面板上每一组数据都写清楚它「是什么」和「不是什么」。
  */
 
 interface Props {
@@ -38,10 +35,10 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
   const [trace, setTrace] = useState('')
   const [mem, setMem] = useState<MemoryInfo | null>(null)
   const [switches, setSwitches] = useState(getSwitchRecords())
+  const [summary, setSummary] = useState(getSwitchSummary())
   const [polls, setPolls] = useState(getPollStats())
   const [appState, setAppState] = useState(AppState.currentState)
   const [loading, setLoading] = useState(false)
-  // 车机（v1.9.110）：导出日志到文件
   const [exporting, setExporting] = useState(false)
   const [exportResult, setExportResult] = useState<{ ok: boolean, path: string } | null>(null)
 
@@ -52,12 +49,14 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
       setTrace(text || '（没有读到 boot_trace.log）')
       setMem(info)
       setSwitches(getSwitchRecords())
+      setSummary(getSwitchSummary())
       setPolls(getPollStats())
       setAppState(AppState.currentState)
     } finally {
       setLoading(false)
     }
   }, [])
+
   const handleExport = useCallback(async() => {
     setExporting(true)
     try {
@@ -74,7 +73,6 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
     }
   }, [])
 
-
   useEffect(() => {
     if (!visible) return
     void refresh()
@@ -82,12 +80,9 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
 
   if (!visible) return null
 
-  const firstSwitches = switches.filter(r => r.firstTime)
-  const againSwitches = switches.filter(r => !r.firstTime)
-  const avg = (list: typeof switches) => {
-    if (!list.length) return null
-    return Math.round(list.reduce((s, r) => s + r.ms, 0) / list.length)
-  }
+  const bg = polls.background
+  const fg = polls.active
+  const bgTotal = bg.timerStart + bg.timerTick + bg.immediateRead + bg.flushRead
 
   return (
     <View style={styles.overlay}>
@@ -123,27 +118,79 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
             </TVText>
             {exportResult.ok ? (
               <TVText variant="caption" color={palette.subtext} style={styles.note}>
-                文件里包含：完整启动时间线 + 导出时的内存/设备信息。
-                把它拷到电脑上发给我即可，不需要截图。
+                文件包含完整启动时间线 + 导出时的内存/设备信息。
               </TVText>
             ) : null}
           </View>
         ) : null}
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-          {/* ── 三、后台状态 ── */}
-          <TVText variant="body" style={styles.sectionTitle}>三、当前状态</TVText>
+          {/* ── 后台轮询（分桶） ── */}
+          <TVText variant="body" style={styles.sectionTitle}>一、后台轮询（分桶计数）</TVText>
           <View style={[styles.box, { borderColor: palette.border }]}>
             <TVText variant="body" color={palette.subtext} style={styles.line}>
-              {`App 状态：${appState === 'active' ? '前台' : '后台'}　播放：${isPlay ? '播放中' : '已暂停'}`}
+              {`当前状态：${getVisibility() === 'active' ? '前台' : getVisibility() === 'background' ? '后台' : getVisibility()}　播放：${isPlay ? '播放中' : '已暂停'}`}
             </TVText>
-            <TVText variant="body" color={palette.subtext} style={styles.line}>
-              {`进度轮询：启动 ${polls.starts} 次 / 刷新 ${polls.ticks} 次`}
+            <TVText variant="body" color={bgTotal > 0 ? palette.warnText : palette.subtext} style={styles.line}>
+              {`后台期间：定时器启动 ${bg.timerStart} / 刷新 ${bg.timerTick} / 立即读 ${bg.immediateRead} / 持久化 ${bg.flushRead}`}
+            </TVText>
+            <TVText variant="caption" color={palette.subtext} style={styles.line}>
+              {`前台期间：定时器启动 ${fg.timerStart} / 刷新 ${fg.timerTick} / 立即读 ${fg.immediateRead} / 持久化 ${fg.flushRead}`}
             </TVText>
             <TVText variant="caption" color={palette.subtext} style={styles.note}>
-              验证方法：切到高德让音乐后台播放 3-5 分钟，回来看「启动/刷新」数字有没有涨。
-              不涨 = 后台确实没轮询（v1.9.99 修复生效）；在涨 = 后台仍在跑，需要继续查。
+              【怎么判断】只看「后台期间」那一行。
+              切高德让音乐后台播 3-5 分钟，回来看这一行的「刷新」数字。
+              不涨 = 后台确实没在轮询；涨了 = 后台仍在跑。
+              {'\n'}
+              【为什么以前会误判】旧版只有一个总数，回前台重启定时器也算进去，
+              所以数字必然涨，根本不能说明后台行为。现在按 AppState 分桶修正了。
+              {'\n'}
+              【局限】只覆盖已埋点位置，不代表其他后台任务为零。
             </TVText>
+            <Pressable
+              onPress={() => { resetPollStats(); setPolls(getPollStats()) }}
+              style={[styles.smallBtn, { borderColor: palette.border }]}
+            >
+              <TVText variant="caption" style={styles.smallBtnText}>清零计数（重新观察）</TVText>
+            </Pressable>
+          </View>
+
+          {/* ── Tab 切换 ── */}
+          <TVText variant="body" style={styles.sectionTitle}>二、Tab 切换（最近 {switches.length} 次）</TVText>
+          <View style={[styles.box, { borderColor: palette.border }]}>
+            <TVText variant="body" color={palette.subtext} style={styles.line}>
+              {`首次进入：${summary.first.avg ?? '—'} ms（${summary.first.count} 次）`}
+            </TVText>
+            <TVText variant="body" color={palette.subtext} style={styles.line}>
+              {`保活返回：${summary.warm.avg ?? '—'} ms（${summary.warm.count} 次）`}
+            </TVText>
+            <TVText variant="body" color={palette.subtext} style={styles.line}>
+              {`卸载重建：${summary.remount.avg ?? '—'} ms（${summary.remount.count} 次）`}
+            </TVText>
+            {switches.length === 0 ? (
+              <TVText variant="caption" color={palette.subtext} style={styles.note}>
+                还没有记录。切几次 Tab（首页 → 音乐馆 → 我的歌单 → 首页）再回来刷新。
+              </TVText>
+            ) : (
+              switches.map((r, i) => (
+                <TVText key={`${r.at}-${i}`} variant="caption" style={styles.mono}>
+                  {`${r.at}  ${r.from} → ${r.to}  ${r.commitMs}ms  ${r.kind === 'first' ? '首次' : r.kind === 'warm' ? '保活' : '重建'}`}
+                </TVText>
+              ))
+            )}
+            <TVText variant="caption" color={palette.subtext} style={styles.note}>
+              【口径】从点击那一刻 → 目标页 effect 提交完成。
+              {'\n'}
+              【不是什么】不是「像素上屏」，也不是「可交互」。
+              effect 可能先于布局完成，所以这个数字偏乐观。
+              {'\n'}
+              【怎么用】只用于同口径下的版本对比，不能当绝对性能指标。
+            </TVText>
+          </View>
+
+          {/* ── 内存 ── */}
+          <TVText variant="body" style={styles.sectionTitle}>三、内存</TVText>
+          <View style={[styles.box, { borderColor: palette.border }]}>
             {mem ? (
               <>
                 <TVText variant="body" color={palette.subtext} style={styles.line}>
@@ -153,8 +200,8 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
                   {`系统可用内存：${mem.systemAvailMb.toFixed(0)} / ${mem.systemTotalMb.toFixed(0)} MB`}
                 </TVText>
                 <TVText variant="caption" color={palette.subtext} style={styles.note}>
-                  注意：Java 堆不含 Native 堆和图片缓存，不等于总占用。
-                  只适合同一场景下前后对比，不能看一次就下结论。
+                  【注意】Java 堆不含 Native 堆和图片缓存，不等于应用总占用。
+                  不能把这两行相加，也不能单次采样判定泄漏。
                 </TVText>
                 {mem.lowMemory ? (
                   <TVText variant="body" style={[styles.line, styles.warn]}>系统内存吃紧</TVText>
@@ -165,48 +212,20 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
                 内存信息读取失败（Android 5.1 上可能不可用），不显示估算值。
               </TVText>
             )}
-            <Pressable
-              onPress={() => { resetPollStats(); setPolls(getPollStats()) }}
-              style={[styles.smallBtn, { borderColor: palette.border }]}
-            >
-              <TVText variant="caption" style={styles.smallBtnText}>清零轮询计数（便于重新观察）</TVText>
-            </Pressable>
           </View>
 
-          {/* ── 二、切 Tab ── */}
-          <TVText variant="body" style={styles.sectionTitle}>二、Tab 切换（最近 {switches.length} 次）</TVText>
-          <View style={[styles.box, { borderColor: palette.border }]}>
-            <TVText variant="body" color={palette.subtext} style={styles.line}>
-              {`首次进入平均：${avg(firstSwitches) ?? '—'} ms（${firstSwitches.length} 次）`}
-            </TVText>
-            <TVText variant="body" color={palette.subtext} style={styles.line}>
-              {`再次返回平均：${avg(againSwitches) ?? '—'} ms（${againSwitches.length} 次）`}
-            </TVText>
-            {switches.length === 0 ? (
-              <TVText variant="caption" color={palette.subtext} style={styles.note}>
-                还没有记录。切几次 Tab（首页 → 音乐馆 → 我的歌单 → 首页）再回来刷新。
-              </TVText>
-            ) : (
-              switches.map((r, i) => (
-                <TVText key={`${r.at}-${i}`} variant="caption" style={styles.mono}>
-                  {`${r.at}  ${r.from} → ${r.to}  ${r.ms}ms${r.firstTime ? '（首次）' : ''}`}
-                </TVText>
-              ))
-            )}
-            <TVText variant="caption" color={palette.subtext} style={styles.note}>
-              计时口径：点击那一刻 → 目标页 commit 完成。
-              不等于完整帧率，也不等于所有内容（封面/列表）都已绘制完。
-              只用于同一套口径下的版本对比。
-            </TVText>
-          </View>
-
-          {/* ── 一、启动 ── */}
-          <TVText variant="body" style={styles.sectionTitle}>一、启动时间线</TVText>
+          {/* ── 启动 ── */}
+          <TVText variant="body" style={styles.sectionTitle}>四、启动时间线</TVText>
           <View style={[styles.box, { borderColor: palette.border }]}>
             <TVText variant="caption" color={palette.subtext} style={styles.note}>
-              +XXXms = 距进程创建的毫秒数。看相邻两行的差值。
-              注意：起点是进程创建，不含「点击图标 → 进程创建」这段时间；
-              终点是 splash 遮罩移除，接近但不完全等于「可操作」。
+              【口径】+XXXms = 距原生打点起点的毫秒数。
+              外层时间是原生收到日志的时刻，[JS] 是 JS 侧时间 —— 两者有桥接排队，
+              不能直接相减当纯 JS 耗时。
+              {'\n'}
+              【不是什么】onPreDraw 是绘制前，不等于已上屏。
+              起点不含「点击图标 → 进程创建」。
+              {'\n'}
+              【怎么看】只看相邻两行差值，找最大的那一段。
             </TVText>
             <TVText variant="caption" style={styles.mono}>{trace}</TVText>
           </View>
@@ -268,10 +287,7 @@ const styles = {
     padding: tvSize(12),
     marginBottom: tvSize(10),
   },
-  exportTitle: {
-    fontSize: tvFont(18),
-    fontWeight: '800' as const,
-  },
+  exportTitle: { fontSize: tvFont(18), fontWeight: '800' as const },
   exportPath: {
     fontSize: tvFont(16),
     lineHeight: tvFont(24),

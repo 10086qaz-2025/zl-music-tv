@@ -41,7 +41,15 @@ const run = async(reason: string) => {
 export const startQqAutoSync = () => {
   if (started) return
   started = true
-  setTimeout(() => { void run('startup') }, STARTup_DELAY)
+  // 车机（v1.9.114）：启动分支也要判断前台。
+  //
+  // 【原问题】原来只给 interval 分支加了前台判断，startup 分支没有。
+  // 如果用户启动后 6 秒内就切到高德，这个定时同步会在后台跑一次，
+  // 白白占网络和 CPU —— 正是「后台要安静」要避免的。
+  setTimeout(() => {
+    if (AppState.currentState !== 'active') return
+    void run('startup')
+  }, STARTup_DELAY)
   AppState.addEventListener('change', state => {
     if (state === 'active') void run('foreground')
   })

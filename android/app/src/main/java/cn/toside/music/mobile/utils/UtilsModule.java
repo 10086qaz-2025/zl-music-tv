@@ -69,66 +69,183 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   /**
-   * 取图片主色（播放页动态背景用）：下载图片 → 缩到 32px 采样 → 按亮度分桶取最饱和桶的均值。
-   * 返回 "#RRGGBB"；任何失败 resolve null（调用方兜底用默认色）。
+   * 车机（v1.9.114）：取图片主色（播放页动态背景用）。
+   *
+   * 【v1.9.113 及之前的问题（外部审查指出，已核实）】
+   *
+   * 1. 没有缓存 —— 每次换歌、每次重进播放页都重新下载整张封面。
+   *    同一首歌来回切换会反复下载同一个 URL。
+   *
+   * 2. 下载无字节上限 —— `while ((n = in.read(buf)) > 0) bos.write(...)`
+   *    会把整个响应读进内存。封面如果是 2MB，就是 2MB 堆分配。
+   *
+   * 3. 先完整解码再缩小 —— `decodeByteArray` 解出原始尺寸位图
+   *    （1000x1000 ARGB_8888 = 4MB），再 createScaledBitmap 到 32x32。
+   *    中间那 4MB 是纯浪费，低内存车机上很容易触发 GC 甚至 OOM。
+   *
+   * 4. 每请求新建 Thread —— 快速切歌会产生多个并发线程同时下载+解码。
+   *
+   * 【本版改动】
+   *
+   * - 加有界 LRU 缓存（16 条），同 URL 直接返回，不重复下载
+   * - 流式读取加字节上限（MAX_BYTES），超限放弃
+   * - 用 inJustDecodeBounds 先读尺寸，算 inSampleSize 后再解码
+   *   （目标 64px，比 32px 略大以保留采样精度，解码后仍缩到 32）
+   * - 用固定大小线程池替代 new Thread，限制并发
+   * - 用 try/finally 确保连接和流关闭
+   *
+   * 【风险控制】
+   * 失败一律 resolve(null)，调用方 buildAuroraPalette 会回退默认配色，
+   * 不影响播放、不影响封面显示本身（封面走 Fresco，与此无关）。
    */
   @ReactMethod
   public void getDominantColor(String imageUrl, Promise promise) {
-    new Thread(() -> {
+    if (imageUrl == null || imageUrl.isEmpty()) {
+      promise.resolve(null);
+      return;
+    }
+    // 命中缓存直接返回，不下载
+    String cached;
+    synchronized (dominantColorCache) { cached = dominantColorCache.get(imageUrl); }
+    if (cached != null) {
+      promise.resolve(cached);
+      return;
+    }
+    COLOR_EXECUTOR.execute(() -> {
       try {
-        java.net.URL url = new java.net.URL(imageUrl);
-        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-        conn.setConnectTimeout(6000);
-        conn.setReadTimeout(8000);
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-        int code = conn.getResponseCode();
-        if (code != 200) { promise.resolve(null); return; }
-        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-        java.io.InputStream in = conn.getInputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        in.close();
-        android.graphics.Bitmap full = android.graphics.BitmapFactory.decodeByteArray(bos.toByteArray(), 0, bos.size());
-        if (full == null) { promise.resolve(null); return; }
-        android.graphics.Bitmap bmp = android.graphics.Bitmap.createScaledBitmap(full, 32, 32, true);
-        if (bmp != full) full.recycle();
-        // HSV 分桶：跳过近黑/近白，取「饱和度×数量」加权最高的桶
-        int[] best = {0, 0, 0};
-        long bestScore = -1;
-        java.util.Map<Integer, int[]> buckets = new java.util.HashMap<>();
-        float[] hsv = new float[3];
-        for (int y = 0; y < 32; y++) {
-          for (int x = 0; x < 32; x++) {
-            int c = bmp.getPixel(x, y);
-            android.graphics.Color.colorToHSV(c, hsv);
-            if (hsv[2] < 0.18f || hsv[2] > 0.95f || hsv[1] < 0.15f) continue;
-            int key = (int) (hueBucket(hsv[0]) * 100);
-            int[] agg = buckets.get(key);
-            if (agg == null) { agg = new int[]{0, 0, 0, 0}; buckets.put(key, agg); }
-            agg[0] += android.graphics.Color.red(c);
-            agg[1] += android.graphics.Color.green(c);
-            agg[2] += android.graphics.Color.blue(c);
-            agg[3] += 1;
-          }
-        }
-        bmp.recycle();
-        for (int[] agg : buckets.values()) {
-          long score = (long) agg[3] * (agg[3] > 4 ? 2 : 1);
-          if (score > bestScore) { bestScore = score; best = agg; }
-        }
-        if (best[3] == 0) { promise.resolve(null); return; }
-        int r = best[0] / best[3], g = best[1] / best[3], b = best[2] / best[3];
-        // 压暗到适合做背景的亮度（V 上限 0.45）
-        android.graphics.Color.RGBToHSV(r, g, b, hsv);
-        hsv[1] = Math.min(hsv[1] * 0.85f, 0.75f);
-        hsv[2] = Math.min(hsv[2], 0.45f);
-        int out = android.graphics.Color.HSVToColor(hsv);
-        promise.resolve(String.format("#%06X", 0xFFFFFF & out));
-      } catch (Exception e) {
+        String result = computeDominantColor(imageUrl);
+        if (result != null) putDominantColorCache(imageUrl, result);
+        promise.resolve(result);
+      } catch (Throwable t) {
         promise.resolve(null);
       }
-    }).start();
+    });
+  }
+
+  // 主色缓存：16 条足够覆盖「当前歌 + 来回切几首」，不会无限增长
+  private static final int DOMINANT_CACHE_MAX = 16;
+  private static final java.util.LinkedHashMap<String, String> dominantColorCache =
+      new java.util.LinkedHashMap<String, String>(DOMINANT_CACHE_MAX, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, String> eldest) {
+          return size() > DOMINANT_CACHE_MAX;
+        }
+      };
+
+  private static void putDominantColorCache(String url, String color) {
+    synchronized (dominantColorCache) {
+      dominantColorCache.put(url, color);
+    }
+  }
+
+
+  // 固定 2 线程：快速切歌时最多 2 个并发下载，不会打满 CPU/网络
+  private static final java.util.concurrent.ExecutorService COLOR_EXECUTOR =
+      java.util.concurrent.Executors.newFixedThreadPool(2);
+
+  // 单张封面最多读 2MB，超了就当失败（正常封面远小于这个值）
+  private static final int COLOR_MAX_BYTES = 2 * 1024 * 1024;
+
+  /** 实际计算主色。任何失败返回 null，由调用方兜底。 */
+  private static String computeDominantColor(String imageUrl) {
+    java.net.HttpURLConnection conn = null;
+    java.io.InputStream in = null;
+    android.graphics.Bitmap bmp = null;
+    try {
+      java.net.URL url = new java.net.URL(imageUrl);
+      conn = (java.net.HttpURLConnection) url.openConnection();
+      conn.setConnectTimeout(6000);
+      conn.setReadTimeout(8000);
+      conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+      int code = conn.getResponseCode();
+      if (code != 200) return null;
+
+      // 有上限地读入内存，避免大图把堆撑爆
+      in = conn.getInputStream();
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      int total = 0;
+      while ((n = in.read(buf)) > 0) {
+        total += n;
+        if (total > COLOR_MAX_BYTES) {
+          android.util.Log.w("UtilsModule", "getDominantColor: image exceeds " + COLOR_MAX_BYTES + " bytes, skip");
+          return null;
+        }
+        bos.write(buf, 0, n);
+      }
+      byte[] data = bos.toByteArray();
+
+      // 先只读尺寸，算好 inSampleSize 再解码 —— 避免完整解码出几 MB 的位图
+      android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+      // 目标解码尺寸 64px，足够采样 32x32，又不会分配大内存
+      int target = 64;
+      int sample = 1;
+      while ((bounds.outWidth / sample) > target * 2 || (bounds.outHeight / sample) > target * 2) {
+        sample *= 2;
+      }
+
+      android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+      opts.inSampleSize = sample;
+      opts.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+      bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+      if (bmp == null) return null;
+
+      // 缩到 32x32 做采样（此时源图已经很小，这一步开销可忽略）
+      android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bmp, 32, 32, true);
+      if (small != bmp) {
+        bmp.recycle();
+        bmp = small;
+      }
+
+      // HSV 分桶：跳过近黑/近白，取「饱和度×数量」加权最高的桶
+      int[] best = {0, 0, 0, 0};
+      long bestScore = -1;
+      java.util.Map<Integer, int[]> buckets = new java.util.HashMap<>();
+      float[] hsv = new float[3];
+      for (int y = 0; y < 32; y++) {
+        for (int x = 0; x < 32; x++) {
+          int c = bmp.getPixel(x, y);
+          android.graphics.Color.colorToHSV(c, hsv);
+          if (hsv[2] < 0.18f || hsv[2] > 0.95f || hsv[1] < 0.15f) continue;
+          int key = (int) (hueBucket(hsv[0]) * 100);
+          int[] agg = buckets.get(key);
+          if (agg == null) { agg = new int[]{0, 0, 0, 0}; buckets.put(key, agg); }
+          agg[0] += android.graphics.Color.red(c);
+          agg[1] += android.graphics.Color.green(c);
+          agg[2] += android.graphics.Color.blue(c);
+          agg[3] += 1;
+        }
+      }
+      for (int[] agg : buckets.values()) {
+        long score = (long) agg[3] * (agg[3] > 4 ? 2 : 1);
+        if (score > bestScore) { bestScore = score; best = agg; }
+      }
+      if (best[3] == 0) return null;
+      int r = best[0] / best[3], g = best[1] / best[3], b = best[2] / best[3];
+      // 压暗到适合做背景的亮度（V 上限 0.45）
+      android.graphics.Color.RGBToHSV(r, g, b, hsv);
+      hsv[1] = Math.min(hsv[1] * 0.85f, 0.75f);
+      hsv[2] = Math.min(hsv[2], 0.45f);
+      int out = android.graphics.Color.HSVToColor(hsv);
+      return String.format("#%06X", 0xFFFFFF & out);
+    } catch (Throwable t) {
+      return null;
+    } finally {
+      if (bmp != null) {
+        try { bmp.recycle(); } catch (Throwable ignored) {}
+      }
+      if (in != null) {
+        try { in.close(); } catch (Throwable ignored) {}
+      }
+      if (conn != null) {
+        try { conn.disconnect(); } catch (Throwable ignored) {}
+      }
+    }
   }
 
   private static int hueBucket(float hue) {

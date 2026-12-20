@@ -17,6 +17,7 @@ import settingState from '@/store/setting/state'
 import { shouldAutoPauseOnBackground } from '@/screens/TV/tvPreferences'
 import { registerDesktopLyricActions } from '@/core/desktopLyricActions'
 import { applyTVUiScale } from '@/theme/tv'
+import { setVisibility } from '@/utils/perfProbe'
 import { getTVUiScaleRatio } from '@/theme/tvUiScale'
 
 bootLog('app.ts loaded (bundle parsed)')
@@ -60,6 +61,11 @@ void Promise.all([
     })
     bootLog('TV background auto-pause listener enabled.')
   }
+
+  // 车机（v1.9.114）：把 AppState 同步给性能探针，
+  // 让轮询计数能按前台/后台分桶（原来只有单一累计计数，会假阳性）。
+  setVisibility(AppState.currentState)
+  AppState.addEventListener('change', state => { setVisibility(state) })
 
   let isInited = false
   let handlePushedHomeScreen: () => void | Promise<void>

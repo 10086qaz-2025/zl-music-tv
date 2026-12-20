@@ -16,7 +16,7 @@ import { TVPosterShelfSkeleton } from '@/components/TV/TVSkeleton'
 import { showTVToast } from '@/components/TV/TVToast'
 import Focusable from '@/components/TV/Focusable'
 import { tvColors, tvFont, tvSize } from '@/theme/tv'
-import { beginTabSwitch, recordTabSwitch } from '@/utils/perfProbe'
+import { beginTabSwitch, endTabSwitch } from '@/utils/perfProbe'
 import { useTVTheme } from '@/theme/tvTheme'
 import { exitApp, setComponentId, updateSetting } from '@/core/common'
 import { COMPONENT_IDS, LIST_IDS, MUSIC_TOGGLE_MODE_LIST } from '@/config/constant'
@@ -306,19 +306,21 @@ function TVHome({ componentId }: { componentId: string }) {
   mountedTabsRef.current = mountedTabs
   // 车机（v1.9.84）：记录上一个访问过的 Tab，用于「当前 + 上一页」保活策略
   const [prevTab, setPrevTab] = useState<TVStartupTab | null>(null)
+  // 车机（v1.9.114）：prevTab 的 ref 版本，供计时判断「是否仍挂载」
+  const prevTabRef = useRef<TVStartupTab | null>(null)
   const activeTabRef = useRef<TVStartupTab>(activeTab)
   // 车机（v1.9.109）：Tab 切换计时（诊断用，仅内存）
-  const pendingSwitchRef = useRef<{ t0: number, from: string, to: string, firstTime: boolean } | null>(null)
+  // 车机（v1.9.114）：Tab 切换计时 token（诊断用，仅内存）
+  const pendingSwitchTokenRef = useRef<number>(-1)
   activeTabRef.current = activeTab
+  prevTabRef.current = prevTab
 
   // 车机（v1.9.109）：页面 commit 后记录切换耗时（诊断用）
   useEffect(() => {
-    const pending = pendingSwitchRef.current
-    if (!pending) return
-    pendingSwitchRef.current = null
-    try {
-      recordTabSwitch(pending.t0, pending.from, pending.to, pending.firstTime)
-    } catch { /* 诊断失败不影响切换 */ }
+    const token = pendingSwitchTokenRef.current
+    if (token < 0) return
+    pendingSwitchTokenRef.current = -1
+    endTabSwitch(token)
   }, [activeTab])
 
   const [pendingSearchKeyword, setPendingSearchKeyword] = useState<string | null>(null)
@@ -450,16 +452,12 @@ function TVHome({ componentId }: { componentId: string }) {
     }
     // 车机（v1.9.109）：记录 Tab 切换耗时（仅内存，无副作用）
     // 起点是点击这一刻，终点在下方 useEffect 里页面 commit 后写入。
+    // 车机（v1.9.114）：区分首次 / 保活返回 / 卸载后重建
     const switchFrom = activeTabRef.current
-    const switchFirst = !mountedTabsRef.current[nextTab]
-    try {
-      pendingSwitchRef.current = {
-        t0: beginTabSwitch(),
-        from: switchFrom,
-        to: nextTab,
-        firstTime: switchFirst,
-      }
-    } catch { /* 诊断失败不影响切换 */ }
+    const everVisited = Boolean(mountedTabsRef.current[nextTab])
+    // 该 Tab 当前是否还挂载：activeTab 或 prevTab 指向它
+    const stillMounted = activeTabRef.current === nextTab || prevTabRef.current === nextTab
+    pendingSwitchTokenRef.current = beginTabSwitch(switchFrom, nextTab, everVisited, stillMounted)
     pendingFocusContentRef.current = focusContent
     if (!focusContent) {
       clearFocusRetryTimer()
