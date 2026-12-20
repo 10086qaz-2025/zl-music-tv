@@ -150,9 +150,13 @@ export const beginTabSwitch = (from: string, to: string, everVisited: boolean, s
 /**
  * 结束记录。token 不匹配则丢弃（说明用户在测量期间又切了一次）。
  */
-export const endTabSwitch = (token: number) => {
+export const endTabSwitch = (token: number, actualTab?: string) => {
   try {
     if (!pending || pending.token !== token) return
+    // 车机（v1.9.115）：核对实际落点。
+    // A→B→A 被批处理时 activeTab 不变，effect 不触发，pending 会遗留；
+    // 即便触发了，也要确认落点就是当初的目标，否则是错配。
+    if (actualTab != null && pending.to !== actualTab) { pending = null; return }
     const ms = Math.round(performance.now() - pending.t0)
     // 过滤明显异常值
     if (ms < 0 || ms > 30000) { pending = null; return }

@@ -82,7 +82,15 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
 
   const bg = polls.background
   const fg = polls.active
-  const bgTotal = bg.timerStart + bg.timerTick + bg.immediateRead + bg.flushRead
+  const inact = polls.inactive
+  const unk = polls.unknown
+  // 车机（v1.9.115）：告警只看「后台周期 tick」，不把 flush 算进去。
+  //
+  // 【为什么改】v1.9.114 用的是 bgTotal（四类相加），只要有一个就标红。
+  // 但切后台时完成一次持久化保存（flushRead）是**正常设计**，不是异常。
+  // 把正常行为渲染成告警，会误导判断。
+  const bgCycleTotal = bg.timerStart + bg.timerTick + bg.immediateRead
+  const bgFlushOnly = bg.flushRead
 
   return (
     <View style={styles.overlay}>
@@ -129,24 +137,50 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
           <TVText variant="body" style={styles.sectionTitle}>一、后台轮询（分桶计数）</TVText>
           <View style={[styles.box, { borderColor: palette.border }]}>
             <TVText variant="body" color={palette.subtext} style={styles.line}>
-              {`当前状态：${getVisibility() === 'active' ? '前台' : getVisibility() === 'background' ? '后台' : getVisibility()}　播放：${isPlay ? '播放中' : '已暂停'}`}
+              {`当前状态：${getVisibility() === 'active' ? '前台' : getVisibility() === 'background' ? '后台' : getVisibility() === 'inactive' ? '不活跃' : '未知'}　播放：${isPlay ? '播放中' : '已暂停'}`}
             </TVText>
-            <TVText variant="body" color={bgTotal > 0 ? palette.warnText : palette.subtext} style={styles.line}>
-              {`后台期间：定时器启动 ${bg.timerStart} / 刷新 ${bg.timerTick} / 立即读 ${bg.immediateRead} / 持久化 ${bg.flushRead}`}
+
+            {/* 后台周期轮询 —— 这才是判断「后台有没有偷偷干活」的依据 */}
+            <TVText
+              variant="body"
+              color={bgCycleTotal > 0 ? palette.warnText : palette.subtext}
+              style={styles.line}
+            >
+              {`后台周期轮询：启动 ${bg.timerStart} / tick ${bg.timerTick} / 即刻读 ${bg.immediateRead}`}
             </TVText>
+
+            {/* 后台保存快照 —— 单独显示，不参与告警 */}
             <TVText variant="caption" color={palette.subtext} style={styles.line}>
-              {`前台期间：定时器启动 ${fg.timerStart} / 刷新 ${fg.timerTick} / 立即读 ${fg.immediateRead} / 持久化 ${fg.flushRead}`}
+              {`后台保存快照：${bgFlushOnly} 次（切后台时保存一次属正常设计，不是异常）`}
             </TVText>
+
+            <TVText variant="caption" color={palette.subtext} style={styles.line}>
+              {`前台周期轮询：启动 ${fg.timerStart} / tick ${fg.timerTick} / 即刻读 ${fg.immediateRead} / 保存 ${fg.flushRead}`}
+            </TVText>
+
+            {(inact.timerTick > 0 || unk.timerTick > 0) ? (
+              <TVText variant="caption" color={palette.subtext} style={styles.line}>
+                {`不活跃：tick ${inact.timerTick}　未知状态：tick ${unk.timerTick}`}
+              </TVText>
+            ) : null}
+
             <TVText variant="caption" color={palette.subtext} style={styles.note}>
-              【怎么判断】只看「后台期间」那一行。
-              切高德让音乐后台播 3-5 分钟，回来看这一行的「刷新」数字。
-              不涨 = 后台确实没在轮询；涨了 = 后台仍在跑。
+              【怎么判断】只看「后台周期轮询」那一行。
+              切高德让音乐后台播 3-5 分钟，回来看这里的「tick」数字。
               {'\n'}
-              【为什么以前会误判】旧版只有一个总数，回前台重启定时器也算进去，
-              所以数字必然涨，根本不能说明后台行为。现在按 AppState 分桶修正了。
+              本观察窗口内 tick 为 0 = 该埋点未观察到后台轮询；
+              不为 0 = 后台仍在跑。
               {'\n'}
-              【局限】只覆盖已埋点位置，不代表其他后台任务为零。
+              【不能说】tick=0 不等于「所有后台活动为零」。只覆盖已埋点位置，
+              且 JS 的 AppState 事件本身可能迟到或被冻结。
+              {'\n'}
+              【为什么改】v1.9.114 把保存快照也算进告警，但切后台保存一次是正常的，
+              那样会误报。现在把「周期轮询」和「保存快照」分开展示。
+              {'\n'}
+              【已知缺口】即刻读（immediateRead）已埋点，但如果你看到它一直是 0
+              而 tick 在涨，说明这次构建的埋点没生效，请告诉我。
             </TVText>
+
             <Pressable
               onPress={() => { resetPollStats(); setPolls(getPollStats()) }}
               style={[styles.smallBtn, { borderColor: palette.border }]}
@@ -154,7 +188,6 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
               <TVText variant="caption" style={styles.smallBtnText}>清零计数（重新观察）</TVText>
             </Pressable>
           </View>
-
           {/* ── Tab 切换 ── */}
           <TVText variant="body" style={styles.sectionTitle}>二、Tab 切换（最近 {switches.length} 次）</TVText>
           <View style={[styles.box, { borderColor: palette.border }]}>

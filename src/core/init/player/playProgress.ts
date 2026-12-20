@@ -73,13 +73,16 @@ export default () => {
   // 进度条本身有 CSS 过渡，视觉上依然平滑。
   updateTimeout = BackgroundTimer.setInterval(() => {
     // 车机（v1.9.109）：诊断计数（无副作用，仅自增）
-      // 车机（v1.9.114）：按当时 AppState 分桶，不再用单一累计计数
-      notePoll('timerTick')
+    // 车机（v1.9.114）：按当时 AppState 分桶，不再用单一累计计数
+    notePoll('timerTick')
     getCurrentTime()
   }, 1500 / (settingState.setting['player.playbackRate'] || 1))
   // 车机（v1.9.109）：诊断计数 —— 轮询真正启动一次就 +1。
   // 后台待几分钟后看这个数字是否还在涨，即可验证 reconcile 修复是否生效。
-    notePoll('timerStart')
+  notePoll('timerStart')
+  // 车机（v1.9.115）：启动后这次立即读取单独计数。
+  // 审查指出：timerStart 只是「启动了一次」，不代表读取次数。
+  notePoll('immediateRead')
   getCurrentTime()
 }
 

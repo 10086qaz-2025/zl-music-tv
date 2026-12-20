@@ -111,15 +111,23 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       promise.resolve(cached);
       return;
     }
+    try {
     COLOR_EXECUTOR.execute(() -> {
-      try {
-        String result = computeDominantColor(imageUrl);
-        if (result != null) putDominantColorCache(imageUrl, result);
-        promise.resolve(result);
-      } catch (Throwable t) {
-        promise.resolve(null);
-      }
-    });
+        try {
+          String result = computeDominantColor(imageUrl);
+          if (result != null) putDominantColorCache(imageUrl, result);
+          promise.resolve(result);
+        } catch (Throwable t) {
+          promise.resolve(null);
+        }
+      });
+    } catch (java.util.concurrent.RejectedExecutionException rejected) {
+      // 队列满（慢网 + 快速切歌）。
+      // 必须在这里 resolve，否则 JS 侧的 .then() 永远不回调，
+      // 播放页的动态背景会卡在「取色中」状态。
+      android.util.Log.w("UtilsModule", "getDominantColor: queue full, fallback to default");
+          promise.resolve(null);
+    }
   }
 
   // 主色缓存：16 条足够覆盖「当前歌 + 来回切几首」，不会无限增长
@@ -139,9 +147,29 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
 
-  // 固定 2 线程：快速切歌时最多 2 个并发下载，不会打满 CPU/网络
+  // 车机（v1.9.115）：固定 2 线程 + **有界**等待队列。
+  //
+  // 【v1.9.114 的问题（外部审查指出，已核实）】
+  // Executors.newFixedThreadPool(2) 只限制「同时执行数」，
+  // 它的等待队列是**无界**的 LinkedBlockingQueue。
+  // 慢网 + 快速切歌时，旧取色任务会一直排队，
+  // 而且每个任务都持有 URL / Promise 引用，队列越长占用越多。
+  //
+  // 【现在】显式构造 ThreadPoolExecutor：
+  //   核心 2 线程 / 最大 2 线程 / 队列上限 8 / 超出直接拒绝
+  // 拒绝时由调用方 resolve(null) —— 回退默认配色，绝不留下 pending 的 Promise。
   private static final java.util.concurrent.ExecutorService COLOR_EXECUTOR =
-      java.util.concurrent.Executors.newFixedThreadPool(2);
+      new java.util.concurrent.ThreadPoolExecutor(
+          2, 2,
+          30L, java.util.concurrent.TimeUnit.SECONDS,
+          new java.util.concurrent.ArrayBlockingQueue<Runnable>(8),
+          // 用 AbortPolicy（默认）：队列满时抛 RejectedExecutionException，
+          // 由调用方捕获并 resolve(null)。
+          //
+          // 【为什么不用 DiscardOldestPolicy】它会悄悄丢弃最老的任务，
+          // 那个任务的 Promise 就永远 pending，JS 侧 .then() 永不回调。
+          // 审查特别警告过这一点。
+          new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
 
   // 单张封面最多读 2MB，超了就当失败（正常封面远小于这个值）
   private static final int COLOR_MAX_BYTES = 2 * 1024 * 1024;

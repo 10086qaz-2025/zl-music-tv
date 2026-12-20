@@ -320,7 +320,14 @@ function TVHome({ componentId }: { componentId: string }) {
     const token = pendingSwitchTokenRef.current
     if (token < 0) return
     pendingSwitchTokenRef.current = -1
-    endTabSwitch(token)
+    // 车机（v1.9.115）：不只看 token，还要核对当前 activeTab 是不是当初的目标。
+    //
+    // 【为什么】审查指出：A→B→A 这种快速往返，React 可能批处理成一次提交，
+    // 最终 activeTab 还是 A，effect 依赖 [activeTab] 不变就不触发，
+    // pending 会遗留下来，下一次切换时被错误配对。
+    //
+    // 所以这里额外校验 activeTab === pending.to，不匹配就丢弃。
+    endTabSwitch(token, activeTab)
   }, [activeTab])
 
   const [pendingSearchKeyword, setPendingSearchKeyword] = useState<string | null>(null)
