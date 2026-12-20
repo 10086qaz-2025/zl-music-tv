@@ -137,12 +137,15 @@ const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progre
             <TVText variant="caption" color={palette.accentText} style={styles.kicker}>{kicker}</TVText>
           </View>
         ) : null}
-        {/* 车机（v1.9.91）：歌名与歌手同一行，省掉一整行纵向空间。
-            原来 title 一行、subtitle 一行，在 720 高的车机屏上占掉太多高度，
-            按钮只能做小。现在并排后省出一行，按钮可以做得更高更宽。 */}
+        {/* 车机（v1.9.104）：歌名和歌手改成上下两行。
+            【为什么改回两行】v1.9.91 把两者并排，想省纵向空间给按钮，
+            但两者在 copy 区（约 862px）里抢宽度：歌名 flexGrow 1.6、歌手 1，
+            长歌名时歌手被压成「李…」（截图确认），反而更难看。
+            现在歌名独占一行可完整显示，歌手另起一行也不会被截断。
+            纵向空间从按钮区回收（按钮区原本留白过多）。 */}
         <View style={styles.titleRow}>
-          <TVText variant="pageTitle" style={styles.title} numberOfLines={1}>{title}</TVText>
-          {subtitle ? <TVText variant="body" color={palette.subtext} style={styles.subtitleInline} numberOfLines={1}>{subtitle}</TVText> : null}
+          <TVText variant="pageTitle" style={styles.title} numberOfLines={1} ellipsizeMode="tail">{title}</TVText>
+          {subtitle ? <TVText variant="body" color={palette.subtext} style={styles.subtitleInline} numberOfLines={1} ellipsizeMode="tail">{subtitle}</TVText> : null}
         </View>
         <View style={styles.actions}>{children}</View>
       </View>
@@ -198,12 +201,12 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle> = {
     borderRadius: tvSize(400),
   },
   copy: {
-    // 车机（v1.9.82）：歌名区从 flex:1 收窄到 flex:0.85。
+    // 车机（v1.9.104）：歌名区从 1.2 加宽到 1.75。
     //
-    // 原来 copy 和 lyricStage 都是 flex:1，但 copy 里装着大字号歌名 + 两行按钮，
-    // 实际渲染宽度远大于歌词区，导致歌词整体偏左（截图确认）。
-    // 收窄歌名区后，歌词区拿到更多空间并真正居中。
-    flex: 1.2,
+    // 【原因】歌名和歌手改回上下两行后，需要更多横向空间才能完整显示。
+    // 而右侧歌词区（lyricStage flex:1）实际只显示一行当前歌词，
+    // 截图里那片区域大量留白，把宽度让给歌名区更合理。
+    flex: 1.75,
     justifyContent: 'center',
     paddingRight: tvSize(24),
   },
@@ -216,27 +219,28 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle> = {
     fontWeight: '900',
     letterSpacing: 1.2,
   },
-  // 车机（v1.9.91）：歌名 + 歌手同一行
+  // 车机（v1.9.104）：歌名独占一行，歌手另起一行。
   //
-  // 原来 title 是 flexShrink:0（歌名绝不收缩），subtitle 是 flexShrink:1，
-  // 结果长歌名把整行占满，歌手被压到只剩「…」（截图确认）。
-  // 现在给歌名 1.6、歌手 1 的伸缩比例，两者都能拿到合理空间。
+  // 【为什么改回纵向】v1.9.91 把歌名和歌手并排（歌名 flexGrow 1.6、歌手 1），
+  // 想省一行纵向空间给按钮。但两者在 copy 区里抢宽度，长歌名时
+  // 歌手被压成「李…」（截图确认），反而更难看。
+  // 现在歌名独占一行可完整显示，歌手另起一行也不会被截断。
   titleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: tvSize(14),
-    marginTop: tvSize(8),
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: tvSize(2),
+    marginTop: tvSize(6),
   },
   title: {
-    flexGrow: 1.6,
-    flexShrink: 1,
+    // 独占一行，不再和歌手抢宽度
+    alignSelf: 'stretch',
     fontSize: tvTokens.heroTitle,
-    lineHeight: tvFont(66),
+    lineHeight: tvFont(62),
   },
   subtitleInline: {
-    flexGrow: 1,
-    flexShrink: 1,
-    lineHeight: tvFont(29),
+    // 歌手名另起一行，独占宽度
+    alignSelf: 'stretch',
+    lineHeight: tvFont(28),
   },
   subtitle: {
     marginTop: tvSize(12),

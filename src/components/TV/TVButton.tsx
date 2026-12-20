@@ -78,9 +78,17 @@ const TVButtonBase = forwardRef<any, Props>(({ label, tone = 'primary', style, f
 
 const styles: Record<string, ViewStyle | TextStyle> = {
   root: {
-    minHeight: tvSize(52),
-    paddingHorizontal: tvSize(24),
-    paddingVertical: tvSize(12),
+    // 车机（v1.9.104）：按钮放大，充分利用纵向空间。
+    //
+    // 【原来】minHeight 52 / paddingVertical 12 / fontSize 18。
+    // 截图显示：三个播放键和下面一排功能键都很小，按钮区上方留白很多，
+    // 而歌名区因为歌名歌手挤一行反而显示不全 —— 空间分配不合理。
+    //
+    // 【现在】歌名歌手改回两行（各占一行可完整显示），
+    // 按钮区从原本的多余留白里拿到高度：minHeight 52 → 74，字号 18 → 24。
+    minHeight: tvSize(74),
+    paddingHorizontal: tvSize(30),
+    paddingVertical: tvSize(16),
     borderRadius: tvTokens.radiusPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -92,7 +100,7 @@ const styles: Record<string, ViewStyle | TextStyle> = {
   },
   text: {
     fontWeight: '800',
-    fontSize: tvFont(18),
+    fontSize: tvFont(24),
   },
   focusedText: {
     fontWeight: '900',

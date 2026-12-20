@@ -20,7 +20,9 @@ export default async(setting: LX.AppSetting) => {
 
   global.lx.restorePlayInfo = info
 
-  await playList(info.listId, info.index)
+  // 车机（v1.9.104）：fromRestore=true 保留刚设置的恢复标志，
+  // 否则 handlePlay() 不会走恢复分支，恢复位置和自动播放都会失效。
+  await playList(info.listId, info.index, true)
 
   if (setting['player.startupAutoPlay']) setTimeout(play)
 

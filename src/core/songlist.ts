@@ -151,11 +151,6 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
     const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
     if (tempList) {
       listCache.delete(tempListKey)
-        // 车机（v1.9.102）：内层分页缓存也限制上限，最多保留 10 页
-        if (listCache.size >= 10) {
-          const firstKey = listCache.keys().next().value
-          if (firstKey !== undefined) listCache.delete(firstKey)
-        }
       listCache.set(`sdetail__${source}__${id}__${p}`, {
         data: {
           ...result,
@@ -168,16 +163,26 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
       p++
     }
     const targetPageKey = `sdetail__${source}__${id}__${page}`
+    // 车机（v1.9.104）：加循环边界保护，防止极端数据下空转。
+    //
+    // 【原问题】v1.9.102 在这两处加了「内层最多 10 页」的淘汰，
+    // 而 while 条件是 `result.list.length > 0 || !listCache.has(targetPageKey)`。
+    // 一次返回去重后 301 首时会拆出 11 个本地页，淘汰第 1 页，
+    // 而目标页正好是第 1 页 → 数据已耗尽但目标页不存在 → 无限循环 → JS 卡死。
+    //
+    // 【修复】1. 删除内层淘汰（外层 putCache 已有 20 条上限，内层 Map 随外层一起淘汰）；
+    //         2. 加最大迭代次数兜底，即使逻辑异常也不会卡死 UI 线程。
+    let guard = 0
+    const MAX_ITERATIONS = 10000
     while (result.list.length > 0 || !listCache.has(targetPageKey)) {
+      if (++guard > MAX_ITERATIONS) {
+        // 极端异常：退出循环，返回已缓存的目标页（可能不存在）
+        break
+      }
       if (p > page && result.list.length < LIST_LOAD_LIMIT && sourcePage < maxSourcePage) {
         if (result.list.length) listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
         break
       }
-        // 车机（v1.9.102）：内层分页缓存也限制上限，最多保留 10 页
-        if (listCache.size >= 10) {
-          const firstKey = listCache.keys().next().value
-          if (firstKey !== undefined) listCache.delete(firstKey)
-        }
       listCache.set(`sdetail__${source}__${id}__${p}`, {
         data: {
           ...result,
@@ -189,9 +194,11 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
       })
       p++
     }
-    return (listCache.get(targetPageKey) as DetailPageCache).data
+    const targetCache = listCache.get(targetPageKey) as DetailPageCache | undefined
+    if (!targetCache) return Promise.reject(new Error('list detail page not found'))
+    return targetCache.data
   }) ?? Promise.reject(new Error('source not found'))
-}
+    }
 
 /**
  * 设置列表加载加载前的基本信息（用于加载失败后的重新加载）
