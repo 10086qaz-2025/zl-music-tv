@@ -8,6 +8,7 @@ import TVSourceManagerModal, { type TVSourceManagerItem } from '@/components/TV/
 import TVOnlinePlaylistModal from '@/components/TV/TVOnlinePlaylistModal'
 import TVDesktopLyricModal from '@/components/TV/TVDesktopLyricModal'
 import TVSoundEffectModal from '@/components/TV/TVSoundEffectModal'
+import TVDiagnosticPanel from '@/components/TV/TVDiagnosticPanel'
 import { TV_UI_SCALE_OPTIONS, getTVUiScaleLabel } from '@/theme/tvUiScale'
 import { getQqCookie, isCookieUsable, parseUin } from '@/core/qqMusic'
 import { getWyCookie, isWyCookieUsable } from '@/core/wyMusic'
@@ -121,6 +122,8 @@ function TVSettings({
   const [openedForUpdate] = useState(() => hasPendingTVUpdateAction())
   const [importMessage, setImportMessage] = useState('')
   const [cacheSummary, setCacheSummary] = useState<TVCacheSummary | null>(null)
+  // 车机（v1.9.109）：性能观察面板开关
+  const [diagnosticVisible, setDiagnosticVisible] = useState(false)
   const [cacheClearing, setCacheClearing] = useState(false)
   const cacheBusyRef = useRef(false)
   const [updateStatus, setUpdateStatus] = useState<TVUpdateStatus>('idle')
@@ -1356,51 +1359,96 @@ function TVSettings({
                 </Focusable>
               </View>
 
-              <View onLayout={event => { rowBoxRef.current.cache = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
-                <Focusable
-                  ref={cacheRowFocus.ref as any}
-                  style={[styles.row, { backgroundColor: palette.cardBg, borderColor: palette.border }]}
-                  focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
-                  onTVFocusChange={focused => { if (focused) revealSettingRow('cache') }}
-                  onPress={showCacheManagerDialog}
-                  nextFocusUp={lanRowHandle}
-                  nextFocusDown={fontRowHandle ?? updateRowHandle}
-                  nextFocusLeft={cacheRowHandle}
-                  nextFocusRight={cacheRowHandle}
-                >
-                  {focused => (
-                    <>
-                      <View style={styles.rowBody}>
-                        <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
-                          缓存与存储
-                        </TVText>
-                        <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} style={styles.rowDesc} numberOfLines={2}>
-                          {cacheSubtitle}
-                        </TVText>
-                      </View>
-                      <View
+            <View onLayout={event => { rowBoxRef.current.cache = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
+              <Focusable
+                ref={cacheRowFocus.ref as any}
+                style={[styles.row, { backgroundColor: palette.cardBg, borderColor: palette.border }]}
+                focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
+                onTVFocusChange={focused => { if (focused) revealSettingRow('cache') }}
+                onPress={showCacheManagerDialog}
+                nextFocusUp={lanRowHandle}
+                nextFocusDown={fontRowHandle ?? updateRowHandle}
+                nextFocusLeft={cacheRowHandle}
+                nextFocusRight={cacheRowHandle}
+              >
+                {focused => (
+                  <>
+                    <View style={styles.rowBody}>
+                      <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
+                        缓存与存储
+                      </TVText>
+                      <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} numberOfLines={2}>
+                        {cacheSubtitle}
+                      </TVText>
+                    </View>
+                    <View
+                      style={[
+                        styles.actionPill,
+                        focused
+                          ? { backgroundColor: palette.focusSurfacePillBg, borderColor: palette.focusSurfacePillBorder }
+                          : { backgroundColor: palette.pillBg, borderColor: palette.border },
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.actionPill,
-                          focused
-                            ? { backgroundColor: palette.focusSurfacePillBg, borderColor: palette.focusSurfacePillBorder }
-                            : { backgroundColor: palette.pillBg, borderColor: palette.border },
+                          styles.actionPillText,
+                          { color: focused ? palette.focusSurfacePillText : palette.accentText },
+                          focused ? styles.actionPillTextBold : null,
                         ]}
+                        numberOfLines={1}
                       >
-                        <Text
-                          style={[
-                            styles.actionPillText,
-                            { color: focused ? palette.focusSurfacePillText : palette.accentText },
-                            focused ? styles.actionPillTextBold : null,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {cachePillLabel}
-                        </Text>
-                      </View>
-                    </>
-                  )}
-                </Focusable>
-              </View>
+                        {cachePillLabel}
+                      </Text>
+                    </View>
+                  </>
+                )}
+              </Focusable>
+            </View>
+
+            {/* 车机（v1.9.109）：性能观察入口。
+                没有 adb / logcat 的情况下，这是唯一能看到「启动花在哪、
+                切 Tab 多久、后台有没有在轮询」的途径。 */}
+            <Focusable
+              style={[styles.row, { backgroundColor: palette.cardBg, borderColor: palette.border }]}
+              focusStyle={{ backgroundColor: palette.focusSurfaceBg, borderColor: palette.focusSurfaceBorder }}
+              onPress={() => { setDiagnosticVisible(true) }}
+              nextFocusUp={cacheRowHandle}
+              nextFocusDown={updateRowHandle}
+              nextFocusLeft={cacheRowHandle}
+              nextFocusRight={cacheRowHandle}
+            >
+              {focused => (
+                <>
+                  <View style={styles.rowBody}>
+                    <TVText variant="cardTitle" color={focused ? palette.focusSurfaceText : palette.text} numberOfLines={1}>
+                      性能观察
+                    </TVText>
+                    <TVText variant="caption" color={focused ? palette.focusSurfaceSubtext : palette.subtext} numberOfLines={2}>
+                      启动时间线、Tab 切换耗时、后台轮询计数
+                    </TVText>
+                  </View>
+                  <View
+                    style={[
+                      styles.actionPill,
+                      focused
+                        ? { backgroundColor: palette.focusSurfacePillBg, borderColor: palette.focusSurfacePillBorder }
+                        : { backgroundColor: palette.pillBg, borderColor: palette.border },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.actionPillText,
+                        { color: focused ? palette.focusSurfacePillText : palette.accentText },
+                        focused ? styles.actionPillTextBold : null,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      查看
+                    </Text>
+                  </View>
+                </>
+              )}
+            </Focusable>
 
               <View onLayout={event => { rowBoxRef.current.font = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height } }}>
                 <Focusable
@@ -1594,7 +1642,11 @@ function TVSettings({
           <TVText variant="caption" color={tvColors.warn} style={styles.qrOverlayHint}>⚠ 手机与车机需同一局域网 · 按 OK / 返回键或轻点屏幕收起二维码（设置页长按「手机互联」可在浏览器直接打开本页；断开连接请在二维码页面长按 OK）</TVText>
         </Pressable>
       ) : null}
-    </>
+        <TVDiagnosticPanel
+          visible={diagnosticVisible}
+          onClose={() => { setDiagnosticVisible(false) }}
+        />
+      </>
   )
 
   if (embedded) return contentBody

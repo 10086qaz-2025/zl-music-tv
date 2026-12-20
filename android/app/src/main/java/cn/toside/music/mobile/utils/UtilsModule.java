@@ -672,6 +672,62 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     cn.toside.music.mobile.BootTrace.mark("[JS] " + label);
   }
 
+  /**
+   * 车机（v1.9.109）：读取 boot_trace.log 全文，供设置页的诊断面板显示。
+   *
+   * 这个文件里已经有 20+ 个原生打点（进程创建、Activity.onCreate、super.onCreate、
+   * splash 显示、JS bundle 加载、JS 侧各初始化阶段、首帧绘制、splash 消失），
+   * 用户不需要 adb / logcat，直接在界面上就能看到启动时间线。
+   */
+  @ReactMethod
+  public void readBootTrace(Promise promise) {
+    try {
+      String path = cn.toside.music.mobile.BootTrace.tracePath(reactContext);
+      File f = new File(path);
+      if (!f.exists()) {
+        promise.resolve("");
+        return;
+      }
+      // 文件很小（几十行），一次读完即可
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      java.io.FileInputStream fis = new java.io.FileInputStream(f);
+      try {
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+      } finally {
+        try { fis.close(); } catch (Throwable ignored) {}
+      }
+      promise.resolve(bos.toString("UTF-8"));
+    } catch (Throwable t) {
+      promise.reject("readBootTrace failed", t);
+    }
+  }
+
+  /** 车机（v1.9.109）：当前进程的运行时内存占用，供诊断面板显示。 */
+  @ReactMethod
+  public void getMemoryInfo(Promise promise) {
+    try {
+      android.app.ActivityManager am =
+          (android.app.ActivityManager) reactContext.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+      android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+      am.getMemoryInfo(mi);
+      Runtime rt = Runtime.getRuntime();
+      com.facebook.react.bridge.WritableMap map =
+          com.facebook.react.bridge.Arguments.createMap();
+      // 本进程 Java 堆
+      map.putDouble("javaUsedMb", (rt.totalMemory() - rt.freeMemory()) / 1048576.0);
+      map.putDouble("javaMaxMb", rt.maxMemory() / 1048576.0);
+      // 系统剩余
+      map.putDouble("systemAvailMb", mi.availMem / 1048576.0);
+      map.putDouble("systemTotalMb", mi.totalMem / 1048576.0);
+      map.putBoolean("lowMemory", mi.lowMemory);
+      promise.resolve(map);
+    } catch (Throwable t) {
+      promise.reject("getMemoryInfo failed", t);
+    }
+  }
+
   @ReactMethod
   public void markTVHomeReady() {
     MainActivity.markHomeReadyFromJS();

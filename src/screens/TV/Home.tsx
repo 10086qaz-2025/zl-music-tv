@@ -16,6 +16,7 @@ import { TVPosterShelfSkeleton } from '@/components/TV/TVSkeleton'
 import { showTVToast } from '@/components/TV/TVToast'
 import Focusable from '@/components/TV/Focusable'
 import { tvColors, tvFont, tvSize } from '@/theme/tv'
+import { beginTabSwitch, recordTabSwitch } from '@/utils/perfProbe'
 import { useTVTheme } from '@/theme/tvTheme'
 import { exitApp, setComponentId, updateSetting } from '@/core/common'
 import { COMPONENT_IDS, LIST_IDS, MUSIC_TOGGLE_MODE_LIST } from '@/config/constant'
@@ -306,7 +307,19 @@ function TVHome({ componentId }: { componentId: string }) {
   // 车机（v1.9.84）：记录上一个访问过的 Tab，用于「当前 + 上一页」保活策略
   const [prevTab, setPrevTab] = useState<TVStartupTab | null>(null)
   const activeTabRef = useRef<TVStartupTab>(activeTab)
+  // 车机（v1.9.109）：Tab 切换计时（诊断用，仅内存）
+  const pendingSwitchRef = useRef<{ t0: number, from: string, to: string, firstTime: boolean } | null>(null)
   activeTabRef.current = activeTab
+
+  // 车机（v1.9.109）：页面 commit 后记录切换耗时（诊断用）
+  useEffect(() => {
+    const pending = pendingSwitchRef.current
+    if (!pending) return
+    pendingSwitchRef.current = null
+    try {
+      recordTabSwitch(pending.t0, pending.from, pending.to, pending.firstTime)
+    } catch { /* 诊断失败不影响切换 */ }
+  }, [activeTab])
 
   const [pendingSearchKeyword, setPendingSearchKeyword] = useState<string | null>(null)
   const [contentPrimaryHandle, setContentPrimaryHandle] = useState<number | undefined>(undefined)
@@ -435,6 +448,18 @@ function TVHome({ componentId }: { componentId: string }) {
       }
       return
     }
+    // 车机（v1.9.109）：记录 Tab 切换耗时（仅内存，无副作用）
+    // 起点是点击这一刻，终点在下方 useEffect 里页面 commit 后写入。
+    const switchFrom = activeTabRef.current
+    const switchFirst = !mountedTabsRef.current[nextTab]
+    try {
+      pendingSwitchRef.current = {
+        t0: beginTabSwitch(),
+        from: switchFrom,
+        to: nextTab,
+        firstTime: switchFirst,
+      }
+    } catch { /* 诊断失败不影响切换 */ }
     pendingFocusContentRef.current = focusContent
     if (!focusContent) {
       clearFocusRetryTimer()

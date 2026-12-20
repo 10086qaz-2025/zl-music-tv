@@ -6,6 +6,7 @@ import { savePlayInfo } from '@/utils/data'
 import { throttleBackgroundTimer } from '@/utils/tools'
 import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
+import { notePollStarted, notePollTick } from '@/utils/perfProbe'
 import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
 import { AppState } from 'react-native'
@@ -71,8 +72,13 @@ export default () => {
   // 肉眼几乎看不出差别，但 CPU 唤醒次数能少三分之一。
   // 进度条本身有 CSS 过渡，视觉上依然平滑。
   updateTimeout = BackgroundTimer.setInterval(() => {
+    // 车机（v1.9.109）：诊断计数（无副作用，仅自增）
+    try { notePollTick() } catch { /* 诊断失败不影响播放 */ }
     getCurrentTime()
   }, 1500 / (settingState.setting['player.playbackRate'] || 1))
+  // 车机（v1.9.109）：诊断计数 —— 轮询真正启动一次就 +1。
+  // 后台待几分钟后看这个数字是否还在涨，即可验证 reconcile 修复是否生效。
+  try { notePollStarted() } catch { /* 诊断失败不影响播放 */ }
   getCurrentTime()
 }
 

@@ -74,6 +74,33 @@ export const markTVHomeReady = () => {
   try { UtilsModule.markTVHomeReady() } catch { /* 原生侧不可用时静默 */ }
 }
 
+// 车机（v1.9.109）：读取原生 boot_trace.log 全文，供设置页诊断面板显示。
+// 这个文件里已有 20+ 个原生打点，不需要 adb / logcat。
+export const readBootTrace = async(): Promise<string> => {
+  try {
+    return (await (UtilsModule as any).readBootTrace()) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export interface MemoryInfo {
+  javaUsedMb: number
+  javaMaxMb: number
+  systemAvailMb: number
+  systemTotalMb: number
+  lowMemory: boolean
+}
+
+// 车机（v1.9.109）：当前进程运行时内存，供诊断面板显示。
+export const getMemoryInfo = async(): Promise<MemoryInfo | null> => {
+  try {
+    return (await (UtilsModule as any).getMemoryInfo()) ?? null
+  } catch {
+    return null
+  }
+}
+
 // 在偏好页一键实时预览暗黑 / 亮色两套原生 60fps 开机动画
 export const previewBootAnimation = (isLight: boolean) => {
   try { UtilsModule.previewBootAnimation(isLight) } catch { /* 原生侧不可用时静默 */ }
