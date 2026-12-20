@@ -2222,7 +2222,8 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
   },
   quickCard: {
     flex: 1,
-    minHeight: tvSize(92),
+    // 车机（v1.9.98）：快捷入口加高，车上更好按
+    minHeight: tvSize(108),
     borderRadius: tvSize(16),
     paddingLeft: tvSize(9),
     paddingRight: tvSize(12),
@@ -2236,8 +2237,8 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     transform: [{ scale: 1.024 }],
   },
   quickArt: {
-    width: tvSize(54),
-    height: tvSize(54),
+    width: tvSize(64),
+    height: tvSize(64),
     borderRadius: tvSize(11),
     overflow: 'hidden',
     alignItems: 'center',
@@ -2451,17 +2452,17 @@ const styles: Record<string, ViewStyle | TextStyle | any> = {
     gap: tvSize(3),
   },
   quickTitle: {
-    fontSize: tvFont(19),
+    fontSize: tvFont(22),
     fontWeight: '800',
   },
   quickTitleFocused: {
     fontWeight: '900',
   },
   quickSubtitle: {
-    fontSize: tvFont(14.5),
+    fontSize: tvFont(16),
   },
   quickChevron: {
-    fontSize: tvFont(22),
+    fontSize: tvFont(26),
     fontWeight: '700',
     opacity: 0.45,
     flexShrink: 0,

@@ -217,6 +217,10 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle> = {
     letterSpacing: 1.2,
   },
   // 车机（v1.9.91）：歌名 + 歌手同一行
+  //
+  // 原来 title 是 flexShrink:0（歌名绝不收缩），subtitle 是 flexShrink:1，
+  // 结果长歌名把整行占满，歌手被压到只剩「…」（截图确认）。
+  // 现在给歌名 1.6、歌手 1 的伸缩比例，两者都能拿到合理空间。
   titleRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -224,11 +228,13 @@ const styles: Record<string, ViewStyle | TextStyle | ImageStyle> = {
     marginTop: tvSize(8),
   },
   title: {
-    flexShrink: 0,
+    flexGrow: 1.6,
+    flexShrink: 1,
     fontSize: tvTokens.heroTitle,
     lineHeight: tvFont(66),
   },
   subtitleInline: {
+    flexGrow: 1,
     flexShrink: 1,
     lineHeight: tvFont(29),
   },

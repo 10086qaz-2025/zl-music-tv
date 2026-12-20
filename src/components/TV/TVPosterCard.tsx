@@ -128,7 +128,7 @@ const TVPosterCard = forwardRef<any, Props>(({
             variant="cardTitle"
             color={focused ? palette.posterTitleFocused : palette.posterTitle}
             style={[styles.title, focused ? styles.titleFocused : null]}
-            numberOfLines={1}
+          numberOfLines={2}
           >
             {title}
           </TVText>

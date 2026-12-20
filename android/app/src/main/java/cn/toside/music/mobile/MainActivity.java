@@ -189,6 +189,13 @@ public class MainActivity extends NavigationActivity {
         }
       }
     }
+    // 车机（v1.9.98）：onCreate 里也要做一次横屏兜底。
+    //
+    // 原来只在 onResume 调用，但手机上「方向锁定」开启时，
+    // setRequestedOrientation 会被系统忽略，onCreate 阶段就已经是竖屏，
+    // 首帧渲染完才等到 onResume —— 用户看到的是整个竖屏界面（截图确认）。
+    // 这里在 onCreate 末尾补一次，让旋转尽早生效。
+    ensureLandscapeRendering();
   }
 
   private void attachSplashOverlay(boolean isLight, boolean isPreview) {
