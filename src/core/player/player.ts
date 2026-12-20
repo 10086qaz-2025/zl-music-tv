@@ -379,6 +379,17 @@ const handlePlay = async() => {
  * @param id 歌曲id
  */
 export const playListById = async(listId: string, id: string) => {
+  // 车机（v1.9.103）：用户主动点歌时，取消「启动恢复」标志。
+  //
+  // 【竞态说明】冷启动时 core/init/player/playInfo.ts 会异步恢复上次播放，
+  // 恢复过程中设置了 global.lx.restorePlayInfo。
+  // 而 handlePlay() 开头有这段判断：
+  //     if (global.lx.restorePlayInfo) { handleRestorePlay(...); return }
+  // 也就是说：如果用户在恢复完成前自己点了歌，handlePlay 会走恢复分支，
+  // 把用户刚点的歌覆盖成上次播放的歌 —— 表现为「点了没反应，还是上一首」。
+  //
+  // 修复：用户任何主动播放操作，都先清掉恢复标志，让 handlePlay 正常播放用户点的歌。
+  global.lx.restorePlayInfo = null
   const prevListId = playerState.playInfo.playerListId
   setPlayListId(listId)
   const musicInfo = getList(listId).find(m => m.id == id)
@@ -395,6 +406,8 @@ export const playListById = async(listId: string, id: string) => {
  * @param index 播放的歌曲位置
  */
 export const playList = async(listId: string, index: number) => {
+  // 车机（v1.9.103）：同上，用户主动点歌优先于启动恢复
+  global.lx.restorePlayInfo = null
   const prevListId = playerState.playInfo.playerListId
   setPlayListId(listId)
   setPlayMusicInfo(listId, getList(listId)[index])
@@ -402,7 +415,6 @@ export const playList = async(listId: string, index: number) => {
   clearTempPlayeList()
   await handlePlay()
 }
-
 const handleToggleStop = async() => {
   await stop()
   setTimeout(() => {
@@ -508,8 +520,12 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
 }
 
 const handlePlayNext = async(playMusicInfo: LX.Player.PlayMusicInfo) => {
-  setPlayMusicInfo(playMusicInfo.listId, playMusicInfo.musicInfo, playMusicInfo.isTempPlay)
+const handlePlayNext = async(playMusicInfo: LX.Player.PlayMusicInfo) => {
+  // 车机（v1.9.103）：主动切歌同样优先于启动恢复
+  global.lx.restorePlayInfo = null
+  setPlayMusicInfo(playMusicInfo.listId, playMusicInfo.musicInfo, playMusicInfo.isTempPlay ?? false)
   await handlePlay()
+}
 }
 export const playMusicInfoNow = async(playMusicInfo: LX.Player.PlayMusicInfo) => {
   await handlePlayNext(playMusicInfo)
