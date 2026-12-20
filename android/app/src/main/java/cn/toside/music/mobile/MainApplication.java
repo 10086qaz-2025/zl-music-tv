@@ -12,7 +12,6 @@ import java.util.List;
 import cn.toside.music.mobile.audioeffect.AudioEffectPackage;
 import cn.toside.music.mobile.cache.CachePackage;
 import cn.toside.music.mobile.crypto.CryptoPackage;
-import cn.toside.music.mobile.fresco.FrescoPackage;
 import cn.toside.music.mobile.lyric.LyricPackage;
 import cn.toside.music.mobile.qqmusic.QqLoginPackage;
 import cn.toside.music.mobile.userApi.UserApiPackage;
@@ -29,8 +28,41 @@ public class MainApplication extends NavigationApplication {
 
         @Override
     protected List<ReactPackage> getPackages() {
+      // 车机（v1.9.106）：用 MainPackageConfig 传 Fresco 配置 —— 这是 RN 官方方式。
+      //
+      // 【v1.9.104 为什么会闪退】
+      // 那一版试图用「移除名字含 Fresco 的 package，再添加自定义 FrescoPackage」，
+      // 但 MainReactPackage 的类名里没有 "Fresco"，移除判断没命中。
+      // 结果 MainReactPackage 和我的 FrescoPackage 都注册了 FrescoModule，
+      // 同名模块冲突 → 启动即闪退。
+      //
+      // 【正确做法】
+      // RN 的 MainReactPackage 支持通过 MainPackageConfig 接收自定义 ImagePipelineConfig：
+      //     new PackageList(this, new MainPackageConfig.Builder()
+      //         .setFrescoConfig(config).build())
+      // 然后 MainReactPackage 内部会用：
+      //     new FrescoModule(context, true, mConfig.getFrescoConfig())
+      // 完全不产生重复模块。
+      //
+      // 【v1.9.100/101/103 的做法为什么也无效】
+      // 那几版在 onCreate 里提前调 Fresco.initialize()，指望 RN 的
+      // FrescoModule.hasBeenInitialized() 变 true。但 FrescoModule.java:46 的
+      // sHasBeenInitialized 只在它自己的 initialize() 或
+      // 带 hasBeenInitializedExternally=true 的构造函数里被置位，
+      // 单独调 Fresco.initialize() 不会设置它 → RN 再初始化一次 → 配置被覆盖。
+      com.facebook.imagepipeline.core.ImagePipelineConfig frescoConfig =
+          com.facebook.imagepipeline.core.ImagePipelineConfig
+              .newBuilder(MainApplication.this)
+              .setDownsampleEnabled(true)
+              .setBitmapsConfig(android.graphics.Bitmap.Config.RGB_565)
+              .build();
       @SuppressWarnings("UnnecessaryLocalVariable")
-      List<ReactPackage> packages = new PackageList(this).getPackages();
+      List<ReactPackage> packages = new PackageList(
+          MainApplication.this,
+          new com.facebook.react.shell.MainPackageConfig.Builder()
+              .setFrescoConfig(frescoConfig)
+              .build()
+      ).getPackages();
       // Packages that cannot be autolinked yet can be added manually here, for example:
       // packages.add(new MyReactNativePackage());
       packages.add(new CachePackage());
@@ -40,31 +72,6 @@ public class MainApplication extends NavigationApplication {
       packages.add(new UserApiPackage());
       packages.add(new QqLoginPackage());
       packages.add(new AudioEffectPackage());
-
-      // 车机（v1.9.104）：用官方支持的方式替换 Fresco 配置。
-      //
-      // 【为什么不用「提前 Fresco.initialize()」】
-      // v1.9.100 的做法是在 onCreate 里先调 Fresco.initialize()，
-      // 指望 RN 的 FrescoModule.hasBeenInitialized() 变 true 从而跳过自己的初始化。
-      // 但查 RN 0.73.11 源码 FrescoModule.java:46 可知：
-      //     private static boolean sHasBeenInitialized = false;
-      // 这个标志只在 FrescoModule 自己的 initialize() 里（第137行）或
-      // 带 hasBeenInitializedExternally=true 的构造函数里（第102行）被置位。
-      // 单独调 Fresco.initialize() 不会设置它 → RN 会再初始化一次 → 我们的配置被忽略。
-      //
-      // 【正确做法】替换 package 里的 FrescoModule，用带 config 的构造函数，
-      // 让 RN 在 initialize() 时直接使用我们的 ImagePipelineConfig。
-      //
-      // 注意：RN 0.73.11 里没有 FrescoPackage 这个类（fresco 包下只有 FrescoModule），
-      // 所以这里按「包含 FrescoModule 的 package」来识别并移除。
-      for (int i = packages.size() - 1; i >= 0; i--) {
-        ReactPackage pkg = packages.get(i);
-        String name = pkg.getClass().getName();
-        if (name.contains("Fresco")) {
-          packages.remove(i);
-        }
-      }
-      packages.add(new FrescoPackage());
       return packages;
     }
 
