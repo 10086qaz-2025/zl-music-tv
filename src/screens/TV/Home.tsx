@@ -973,13 +973,19 @@ function TVHome({ componentId }: { componentId: string }) {
 
   useEffect(() => {
     let mounted = true
+    // 车机（v1.9.116）：网络结果是否已经落地。
+    //
+    // 【为什么需要】缓存读取是异步的（AsyncStorage），在车机上可能比
+    // 300ms 后的网络请求更晚返回。没有这个标记时，旧缓存会覆盖刚拿到的
+    // 新数据，用户会看到列表「闪回」成上一次的内容。
+    let freshApplied = false
     setSonglistsLoading(true)
     setSonglistsError(false)
     // 车机冷启动优化：先用上次缓存立刻渲染，网络回来后再静默替换。
     // 这样遮罩一消失就有封面可看，不会停在骨架屏上等网络。
     if (songlistPage === 1 && songlistSource && sortId) {
       void readCachedSonglists(songlistSource).then(cached => {
-        if (mounted && cached) {
+        if (mounted && cached && !freshApplied) {
           setSonglists(cached.slice(0, 6))
           setSonglistsLoading(false)
         }
@@ -1000,7 +1006,16 @@ function TVHome({ componentId }: { componentId: string }) {
           return
         }
         setSonglists(songlistResult.list.slice(0, 8))
-        void writeCachedSonglists(songlistSource, songlistResult.list.slice(0, 8))
+        freshApplied = true
+        // 车机（v1.9.116）：只缓存第 1 页。
+        //
+        // 【为什么】SONGLIST_KEY 是单一 key（不按 page 分），但读缓存只发生在
+        // songlistPage === 1。如果第 2~4 页也写同一个 key，用户翻页后
+        // 缓存就被翻页数据覆盖了 —— 下次冷启动首页会先显示第 2 页的歌单，
+        // 直到网络返回才纠正。这属于数据错页，不是性能问题。
+        if (songlistPage === 1) {
+          void writeCachedSonglists(songlistSource, songlistResult.list.slice(0, 8))
+        }
         if (pendingRefreshToastRef.current) {
           pendingRefreshToastRef.current = false
           showTVToast('已为你换一批推荐歌单')

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from 'react'
-import { ImageBackground, PanResponder, View, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
+import { AppState, ImageBackground, PanResponder, View, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native'
 import Image, { defaultHeaders } from '@/components/common/Image'
 import TVText from './TVText'
 import TVEqualizerBars from './TVEqualizerBars'
@@ -26,6 +26,23 @@ interface Props {
   /** 歌名/歌手与操作区之间的当前歌词行（车机版首页用，v1.9.47） */
   lyricNode?: ReactNode
   style?: ViewStyle | ViewStyle[]
+}
+
+/**
+ * 车机（v1.9.116）：应用是否在前台。
+ *
+ * 只用于「看不见的取色工作就别做」这类门控，不参与播放逻辑。
+ * 初值用 AppState.currentState 判断，避免后台启动时误判为前台。
+ */
+const useAppActive = () => {
+  const [active, setActive] = useState(() => AppState.currentState === 'active')
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      setActive(state === 'active')
+    })
+    return () => { sub.remove() }
+  }, [])
+  return active
 }
 
 const TVHeroSeekBar = memo(({ active, trackBg, fillBg }: { active: boolean, trackBg: string, fillBg: string }) => {
@@ -98,14 +115,27 @@ const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progre
   // 既有「跟随歌曲变色」的沉浸感，又不影响文字可读性。
   // 取色失败（网络/格式问题）时回退到原来的主题色。
   const [dominantRgb, setDominantRgb] = useState<[number, number, number] | null>(null)
+  // 车机（v1.9.116）：只有应用在前台时才取色。
+  //
+  // 【为什么】这个组件挂在首页，image 直接来自 musicInfo.pic，
+  // 后台自动切歌时 image 会变 → 触发取色。
+  // 但用户此刻在高德前台，这块辉光根本看不见，等于白跑一次网络请求。
+  //
+  // 而 getImageDominantColor 的原生实现是「每次新建线程 + 发两次 HTTP」
+  // （先读尺寸、再读内容），不像 getDominantColor 那样有线程池和缓存。
+  // 后台连续切歌就会连续新建线程。
+  //
+  // 所以这里加前台门控：后台不取色，回前台时如果 image 变了再补一次。
+  const appActive = useAppActive()
   useEffect(() => {
     if (!image) { setDominantRgb(null); return }
+    if (!appActive) return
     let cancelled = false
     void getImageDominantColor(image).then(rgb => {
       if (!cancelled) setDominantRgb(rgb)
     })
     return () => { cancelled = true }
-  }, [image])
+  }, [image, appActive])
 
   const glowColor = useMemo(() => {
     if (dominantRgb) {
