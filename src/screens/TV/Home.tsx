@@ -970,6 +970,10 @@ function TVHome({ componentId }: { componentId: string }) {
   const [songlistRetryNonce, setSonglistRetryNonce] = useState(0)
   const [boardsRetryNonce, setBoardsRetryNonce] = useState(0)
   const pendingRefreshToastRef = useRef(false)
+  // 车机（v1.9.117）：当前 songlists state 里显示的数据来自哪里（音源 + 页码）。
+  // 网络失败时用它判断能不能保留已显示的数据 —— 之前失败会 setSonglists([])，
+  // 把刚显示出来的缓存清空，弱网/离线时列表直接闪没。
+  const songlistsOriginRef = useRef<{ source: string, page: number } | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -988,13 +992,17 @@ function TVHome({ componentId }: { componentId: string }) {
         if (mounted && cached && !freshApplied) {
           setSonglists(cached.slice(0, 6))
           setSonglistsLoading(false)
+          songlistsOriginRef.current = { source: songlistSource, page: 1 }
         }
       })
     }
     const load = async() => {
       try {
         if (!songlistSource || !sortId) {
-          if (mounted) setSonglists([])
+          if (mounted) {
+            setSonglists([])
+            songlistsOriginRef.current = null
+          }
           return
         }
         bootLog('songlist request start: ' + songlistSource)
@@ -1007,6 +1015,7 @@ function TVHome({ componentId }: { componentId: string }) {
         }
         setSonglists(songlistResult.list.slice(0, 8))
         freshApplied = true
+        songlistsOriginRef.current = { source: songlistSource, page: songlistPage }
         // 车机（v1.9.116）：只缓存第 1 页。
         //
         // 【为什么】SONGLIST_KEY 是单一 key（不按 page 分），但读缓存只发生在
@@ -1022,7 +1031,16 @@ function TVHome({ componentId }: { componentId: string }) {
         }
       } catch {
         if (!mounted) return
-        setSonglists([])
+        // 车机（v1.9.117）：网络失败时，如果屏幕上的列表本来就是
+        // 「同一音源 + 同一页」的数据（来自缓存或上一次成功），就保留它；
+        // 不要把刚显示出来的内容清空、只留一行错误。
+        // 只有没有可用数据、或数据属于别的音源/页时才清空，避免跨音源显示旧内容。
+        const origin = songlistsOriginRef.current
+        const keepShown = origin != null && origin.source === songlistSource && origin.page === songlistPage
+        if (!keepShown) {
+          setSonglists([])
+          songlistsOriginRef.current = null
+        }
         setSonglistsError(true)
         if (pendingRefreshToastRef.current) {
           pendingRefreshToastRef.current = false
@@ -1499,6 +1517,7 @@ function TVHome({ componentId }: { componentId: string }) {
                 isPlaying={isPlay}
                 liveProgress={Boolean(musicInfo.id)}
                 liveProgressActive={activeTab === 'home' && Boolean(musicInfo.id)}
+                active={activeTab === 'home'}
                 lyricNode={musicInfo.id ? <TVHeroLyricLine active={activeTab === 'home'} hasTrack /> : null}
               >
                 <View style={styles.heroActions}>

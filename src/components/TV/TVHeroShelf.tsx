@@ -25,6 +25,8 @@ interface Props {
   liveProgressActive?: boolean
   /** 歌名/歌手与操作区之间的当前歌词行（车机版首页用，v1.9.47） */
   lyricNode?: ReactNode
+  /** 车机（v1.9.117）：所在页面当前是否可见（隐藏页暂停取色） */
+  active?: boolean
   style?: ViewStyle | ViewStyle[]
 }
 
@@ -89,7 +91,7 @@ const TVHeroSeekBar = memo(({ active, trackBg, fillBg }: { active: boolean, trac
   )
 })
 
-const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progressPercent, liveProgress = false, liveProgressActive = true, lyricNode, style, children }: PropsWithChildren<Props>) => {
+const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progressPercent, liveProgress = false, liveProgressActive = true, active = true, lyricNode, style, children }: PropsWithChildren<Props>) => {
   const palette = useTVTheme()
   const { isUhd } = useTVScale()
   const showStaticProgress = !liveProgress && typeof progressPercent === 'number' && Number.isFinite(progressPercent)
@@ -127,15 +129,30 @@ const TVHeroShelf = ({ kicker, title, subtitle, image, isPlaying = false, progre
   //
   // 所以这里加前台门控：后台不取色，回前台时如果 image 变了再补一次。
   const appActive = useAppActive()
+  // 车机（v1.9.117）：记录上一次真正开始取色的封面 URL。
+  // 116 只按 appActive 门控，结果「切回前台」或「切回首页 Tab」
+  // 都会因为 appActive/active 变化而重新取一次同一张封面 —— 白跑两次 HTTP。
+  // 用这个 ref 对比 image，同一张封面不重复取。
+  const lastFetchedImageRef = useRef<string | null>(null)
+  const shouldFetch = appActive && active
   useEffect(() => {
-    if (!image) { setDominantRgb(null); return }
-    if (!appActive) return
+    if (!image) {
+      setDominantRgb(null)
+      lastFetchedImageRef.current = null
+      return
+    }
+    // 车机（v1.9.117）：appActive 只挡「应用在后台」；active 挡「首页 Tab 被隐藏
+    // 但仍保活挂载」——display:none 时组件仍会收到 musicInfo.pic 变化。
+    if (!shouldFetch) return
+    if (lastFetchedImageRef.current === image) return
     let cancelled = false
     void getImageDominantColor(image).then(rgb => {
-      if (!cancelled) setDominantRgb(rgb)
+      if (cancelled) return
+      lastFetchedImageRef.current = image
+      setDominantRgb(rgb)
     })
     return () => { cancelled = true }
-  }, [image, appActive])
+  }, [image, shouldFetch])
 
   const glowColor = useMemo(() => {
     if (dominantRgb) {
