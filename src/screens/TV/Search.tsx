@@ -108,7 +108,7 @@ function TVSearch({
   onPendingSearchKeywordConsumed,
 }: TVTabPanelProps & { initialKeyword?: string }) {
   const palette = useTVTheme()
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'pic')
   const userLists = useMyList()
   // 车机（v1.9.80）：固定走系统输入法。
   //

@@ -60,7 +60,7 @@ interface DetailMetaState {
 function TVDetail({ componentId, payload }: Props) {
   const palette = useTVTheme()
   const showTouchBack = !!useSettingValue('tv.showTouchBackButton')
-  const currentMusicInfo = usePlayerMusicInfo()
+  const currentMusicInfo = usePlayerMusicInfo('id')
   const userLists = useMyList()
   const [list, setList] = useState<LX.Music.MusicInfoOnline[]>([])
   const [loading, setLoading] = useState(true)

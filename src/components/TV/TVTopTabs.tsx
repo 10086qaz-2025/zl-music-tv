@@ -98,7 +98,7 @@ const TVTopTabs = ({
   onOpenPlayer,
 }: Props) => {
   const showTouchBack = useSettingValue('tv.showTouchBackButton')
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'name', 'pic')
   const isPlay = useIsPlay()
   const palette = useTVTheme()
   const { width: screenWidth } = useWindowDimensions()

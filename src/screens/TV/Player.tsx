@@ -69,7 +69,8 @@ const getPlayModeIconName = (mode?: LX.AppSetting['player.togglePlayMethod']) =>
 
 
 function TVPlayer({ componentId }: { componentId: string }) {
-  const musicInfo = usePlayerMusicInfo()
+  // 车机（v1.9.118）：只订阅真正用到的字段，避免封面/歌词单独回填时整页重渲染
+  const musicInfo = usePlayerMusicInfo('id', 'name', 'singer', 'pic', 'lxlrc')
   const playMusicInfo = usePlayMusicInfo()
   const isPlay = useIsPlay()
   const progress = useProgress()

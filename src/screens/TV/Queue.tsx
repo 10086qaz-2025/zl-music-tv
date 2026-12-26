@@ -41,7 +41,7 @@ const PLAY_MODE_LABELS: Record<string, string> = {
 }
 
 function TVQueue({ componentId }: { componentId: string }) {
-  const currentMusicInfo = usePlayerMusicInfo()
+  const currentMusicInfo = usePlayerMusicInfo('id', 'pic')
   const fetchedMusicList = useTVFetchedMusicList()
   const playMode = useSettingValue('player.togglePlayMethod')
   const showTouchBack = !!useSettingValue('tv.showTouchBackButton')

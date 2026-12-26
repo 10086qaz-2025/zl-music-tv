@@ -56,7 +56,7 @@ function TVMyList({
 }: TVTabPanelProps) {
   const palette = useTVTheme()
   const { width: windowWidth } = useWindowDimensions()
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'pic')
   const allLists = useMyList()
   // 「我的歌单」只展示用户自己建的（含手机导入的）列表，试听列表/我的收藏不在这里重复出现
   const userSonglists = useMemo(

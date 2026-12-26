@@ -141,7 +141,7 @@ function TVPreferences({
   const palette = useTVTheme()
   const themeMode = useTVThemeMode()
   const initialThemeModeRef = useRef<TVThemeMode>(themeMode)
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'pic')
   const backgroundPlay = useSettingValue('tv.backgroundPlay')
   const showHomeQuickCards = useSettingValue('tv.showHomeQuickCards')
   const rawHomeQuickSlots = useSettingValue('tv.homeQuickSlots')

@@ -113,7 +113,7 @@ function TVSettings({
   const audioCacheLimit = useSettingValue('player.cacheSize')
   const removedSources = useSettingValue('common.tvRemovedSources')
   const alertsMigrated = useSettingValue('common.tvUpdateAlertsOffMigrated')
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'pic')
   const isPlay = useIsPlay()
   const isPlayRef = useRef(isPlay)
   isPlayRef.current = isPlay

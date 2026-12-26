@@ -33,7 +33,7 @@ interface Props {
 function TVRename({ componentId, id, name }: Props) {
   const palette = useTVTheme()
   const showTouchBack = !!useSettingValue('tv.showTouchBackButton')
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('pic')
   const allLists = useMyList()
   const [text, setText] = useState(name)
   const [saving, setSaving] = useState(false)

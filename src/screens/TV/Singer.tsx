@@ -69,7 +69,7 @@ const shuffleList = <T,>(items: T[]): T[] => {
 function TVSinger({ componentId, payload }: Props) {
   const palette = useTVTheme()
   const showTouchBack = !!useSettingValue('tv.showTouchBackButton')
-  const currentMusicInfo = usePlayerMusicInfo()
+  const currentMusicInfo = usePlayerMusicInfo('id')
   const [resolvedSinger, setResolvedSinger] = useState<TVSingerDetail>(() => ({
     id: payload.id ?? '',
     source: payload.source ?? 'tx',

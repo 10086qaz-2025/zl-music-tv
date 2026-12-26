@@ -134,7 +134,7 @@ function TVHistory({
 }: TVTabPanelProps) {
   const palette = useTVTheme()
   const { width: windowWidth } = useWindowDimensions()
-  const currentMusicInfo = usePlayerMusicInfo()
+  const currentMusicInfo = usePlayerMusicInfo('id', 'pic')
   const [hallTab, setHallTab] = useState<MusicHallTab>(() => peekPendingMusicHallTarget()?.tab ?? lastHallTabCache)
   // 方案 A：顶栏 0ms 瞬切挂载时，在线请求延后 160ms 发起（掠过中间栏目卸载自动取消），已有缓存则 0ms 秒出
   const [mountSettled, setMountSettled] = useState(!embedded)

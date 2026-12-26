@@ -48,6 +48,7 @@ import {
   pushTVQueueScreen,
 } from '@/navigation/navigation'
 import { createTVTabs, getPlayModeName, getSourceName, normalizeMusicInfo } from './utils'
+import playerState from '@/store/player/state'
 import { dot, tvText } from './labels'
 import { getData, saveData } from '@/plugins/storage'
 import { getCachedTVBoardSource, setCachedTVBoardSource } from '@/core/tvBootCache'
@@ -167,7 +168,7 @@ const HOME_QUALITY_CYCLE: Array<{ q: LX.Quality, label: string, short: string }>
 
 function TVHome({ componentId }: { componentId: string }) {
   const palette = useTVTheme()
-  const musicInfo = usePlayerMusicInfo()
+  const musicInfo = usePlayerMusicInfo('id', 'name', 'pic', 'singer')
   const isPlay = useIsPlay()
   const isPlayRef = useRef(isPlay)
   isPlayRef.current = isPlay
@@ -271,7 +272,9 @@ function TVHome({ componentId }: { componentId: string }) {
         await removeListMusics(LIST_IDS.LOVE, [musicInfo.id])
         showTVToast('已取消收藏')
       } else {
-        await addListMusics(LIST_IDS.LOVE, [normalizeMusicInfo(musicInfo) as LX.Music.MusicInfo], 'top')
+        // 车机（v1.9.118）：收藏需要完整 MusicInfo，直接从 state 读当前值，
+        // 不为了这一次点击让整页订阅完整对象。
+        await addListMusics(LIST_IDS.LOVE, [normalizeMusicInfo(playerState.musicInfo) as LX.Music.MusicInfo], 'top')
         showTVToast('已收藏到「我的收藏」', { tone: 'love' })
       }
     } catch {
