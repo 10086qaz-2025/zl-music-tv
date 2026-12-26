@@ -122,15 +122,20 @@ export const useLrcPlay = (autoUpdate = true) => {
 }
 
 // on lyric set hook
-export const useLrcSet = () => {
+// 车机（v1.9.119）：加 autoUpdate 门控，与 useLrcPlay 一致。
+// 首页 Hero 歌词行在 display:none 保活隐藏时传 false，不再订阅歌词集变化。
+export const useLrcSet = (autoUpdate = true) => {
   const [lines, setLines] = useState<Lines>(lrcTools.currentLines)
   useEffect(() => {
+    if (!autoUpdate) return
     const callback = (lines: Lines) => {
       setLines(lines)
     }
     lrcTools.addSetLyricHook(callback)
+    // 重新启用订阅时补一次最新歌词，避免隐藏期间错过更新
+    setLines(lrcTools.currentLines)
     return () => { lrcTools.removeSetLyricHook(callback) }
-  }, [])
+  }, [autoUpdate])
 
   return lines
 }

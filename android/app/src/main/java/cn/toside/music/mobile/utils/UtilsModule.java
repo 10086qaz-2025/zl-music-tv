@@ -982,6 +982,77 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
+  // ── 车机（v1.9.119）：进程 PSS / CPU 区间采样（「油耗表」） ────────────────
+  //
+  // 【口径】
+  //   PSS：Debug.getMemoryInfo 读取本进程当前总占用（含 Native 堆、图片缓存、
+  //        共享库分摊），单位 KB。API 22 上通常可用，失败返回 -1，不猜数字。
+  //   CPU：Process.getElapsedCpuTime() 与 SystemClock.elapsedRealtime()
+  //        同 PID 的区间差，得到「单核基准的进程平均占用 %」，可超过 100%。
+  //        包含本进程所有线程，不等于整机、高德或耗电。
+  //
+  // 【为什么用静态快照】
+  //   不启动任何后台定时器！只在用户打开诊断页并点「采样」时读一次，
+  //   前后台切换时由 JS 记录快照，避免为了测量本身制造后台唤醒。
+  private static long lastCpuMs = -1L;
+  private static long lastWallMs = -1L;
+  private static int lastPid = -1;
+
+  @ReactMethod
+  public void getProcessStats(Promise promise) {
+    try {
+      int pid = android.os.Process.myPid();
+      long wall = android.os.SystemClock.elapsedRealtime();
+      long cpu = android.os.Process.getElapsedCpuTime();
+
+      com.facebook.react.bridge.WritableMap map =
+          com.facebook.react.bridge.Arguments.createMap();
+      map.putInt("pid", pid);
+      map.putDouble("wallMs", wall);
+      map.putDouble("cpuMs", cpu);
+
+      // PSS：低频、只在用户主动查时读一次
+      int pssKb = -1;
+      try {
+        android.os.Debug.MemoryInfo mi = new android.os.Debug.MemoryInfo();
+        android.os.Debug.getMemoryInfo(mi);
+        pssKb = mi.getTotalPss();
+      } catch (Throwable ignored) {
+        // API 22 或 ROM 裁剪导致不可用：返回 -1，JS 侧显示「不可用」
+      }
+      map.putInt("pssKb", pssKb);
+
+      // CPU 区间：只有同 PID 且上次快照存在时才可计算
+      double cpuPercent = -1;
+      double windowSec = -1;
+      if (lastPid == pid && lastWallMs >= 0 && lastCpuMs >= 0
+          && wall > lastWallMs && cpu >= lastCpuMs) {
+        long dWall = wall - lastWallMs;
+        long dCpu = cpu - lastCpuMs;
+        windowSec = dWall / 1000.0;
+        cpuPercent = 100.0 * dCpu / dWall;
+      }
+      map.putDouble("cpuPercent", cpuPercent);
+      map.putDouble("windowSec", windowSec);
+
+      // 更新基线
+      lastPid = pid;
+      lastWallMs = wall;
+      lastCpuMs = cpu;
+      promise.resolve(map);
+    } catch (Throwable t) {
+      promise.reject("getProcessStats failed", t);
+    }
+  }
+
+  /** 清零 CPU 采样基线（点「开始观察」时调用，避免把历史时间算进区间） */
+  @ReactMethod
+  public void resetProcessStatsBaseline() {
+    lastPid = -1;
+    lastWallMs = -1;
+    lastCpuMs = -1;
+  }
+
   @ReactMethod
   public void markTVHomeReady() {
     MainActivity.markHomeReadyFromJS();

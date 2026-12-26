@@ -101,6 +101,27 @@ export const getMemoryInfo = async(): Promise<MemoryInfo | null> => {
   }
 }
 
+// 车机（v1.9.119）：本进程 PSS / CPU 区间采样（「油耗表」）。
+// 只由用户主动触发，不启动后台定时器；失败返回 null，不显示估算值。
+export interface ProcessStats {
+  pid: number
+  pssKb: number        // -1 表示 API 22 上不可用
+  cpuPercent: number   // -1 表示没有可用的同 PID 基线
+  windowSec: number    // CPU 区间时长（秒）
+}
+
+export const getProcessStats = async(): Promise<ProcessStats | null> => {
+  try {
+    return (await (UtilsModule as any).getProcessStats()) ?? null
+  } catch {
+    return null
+  }
+}
+
+export const resetProcessStatsBaseline = () => {
+  try { (UtilsModule as any).resetProcessStatsBaseline() } catch { /* 静默 */ }
+}
+
 // 车机（v1.9.110）：把 boot_trace.log 导出到文件管理器能看到的目录。
 // 返回 { path, fileName, isPublic }，path 直接显示给用户。
 export const exportBootTrace = async(): Promise<{ path: string, fileName: string, isPublic: boolean } | null> => {

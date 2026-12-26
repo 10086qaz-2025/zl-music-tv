@@ -3,7 +3,10 @@ import { ScrollView, View, Pressable, AppState } from 'react-native'
 import TVText from '@/components/TV/TVText'
 import { tvFont, tvSize } from '@/theme/tv'
 import { useTVTheme } from '@/theme/tvTheme'
-import { readBootTrace, getMemoryInfo, exportBootTrace, type MemoryInfo } from '@/utils/nativeModules/utils'
+import {
+  readBootTrace, getMemoryInfo, exportBootTrace, getProcessStats,
+  resetProcessStatsBaseline, type MemoryInfo, type ProcessStats,
+} from '@/utils/nativeModules/utils'
 import { getSwitchRecords, getSwitchSummary, getPollStats, resetPollStats, getVisibility } from '@/utils/perfProbe'
 import { useIsPlay } from '@/store/player/hook'
 
@@ -34,6 +37,7 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
   const isPlay = useIsPlay()
   const [trace, setTrace] = useState('')
   const [mem, setMem] = useState<MemoryInfo | null>(null)
+  const [proc, setProc] = useState<ProcessStats | null>(null)
   const [switches, setSwitches] = useState(getSwitchRecords())
   const [summary, setSummary] = useState(getSwitchSummary())
   const [polls, setPolls] = useState(getPollStats())
@@ -45,9 +49,13 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
   const refresh = useCallback(async() => {
     setLoading(true)
     try {
-      const [text, info] = await Promise.all([readBootTrace(), getMemoryInfo()])
+      // 油耗表：每次「刷新」都先采一次，得到与上次刷新的 CPU 区间均值
+      const [text, info, stats] = await Promise.all([
+        readBootTrace(), getMemoryInfo(), getProcessStats(),
+      ])
       setTrace(text || '（没有读到 boot_trace.log）')
       setMem(info)
+      setProc(stats)
       setSwitches(getSwitchRecords())
       setSummary(getSwitchSummary())
       setPolls(getPollStats())
@@ -56,6 +64,16 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
       setLoading(false)
     }
   }, [])
+
+  // 车机（v1.9.119）：前后台切换时记录一次快照，不启动后台定时器。
+  // 这样「后台播放 3-5 分钟 → 回来看」就能直接得到那段时间的 CPU 均值。
+  useEffect(() => {
+    if (!visible) return
+    const sub = AppState.addEventListener('change', () => {
+      void getProcessStats().then(setProc)
+    })
+    return () => { sub.remove() }
+  }, [visible])
 
   const handleExport = useCallback(async() => {
     setExporting(true)
@@ -247,8 +265,49 @@ const DiagnosticPanel = memo(({ visible, onClose }: Props) => {
             )}
           </View>
 
+          {/* ── 油耗表：进程 PSS / CPU ── */}
+          <TVText variant="body" style={styles.sectionTitle}>四、油耗表（本进程 PSS / CPU）</TVText>
+          <View style={[styles.box, { borderColor: palette.border }]}>
+            {proc ? (
+              <>
+                <TVText variant="body" color={palette.subtext} style={styles.line}>
+                  {`进程总内存 PSS：${proc.pssKb >= 0 ? `${(proc.pssKb / 1024).toFixed(1)} MB` : '不可用（ROM 未开放）'}`}
+                </TVText>
+                <TVText variant="body" color={palette.subtext} style={styles.line}>
+                  {`CPU 区间均值：${proc.cpuPercent >= 0 ? `${proc.cpuPercent.toFixed(1)}%（统计 ${proc.windowSec.toFixed(0)} 秒）` : '等待第二次采样'}`}
+                </TVText>
+                <TVText variant="caption" color={palette.subtext} style={styles.note}>
+                  【怎么用】设为高德前台 + 音乐后台播 3-5 分钟，
+                  回应用时会自动记一次快照，再点「刷新」即可看到这段时间的 CPU 均值。
+                  {'\n'}
+                  【是什么】PSS 是本进程真实总占用（含 Native 堆和图片缓存），
+                  和上面的 Java 堆不是一回事，不能相加。
+                  CPU 100% = 占满一个逻辑核，可超过 100%，是本进程所有线程之和。
+                  {'\n'}
+                  【不是什么】不等于整机 CPU、不等于高德占用、不等于耗电；
+                  单次采样不是峰值，也不能证明内存泄漏。
+                  {'\n'}
+                  【不会因为测量而耗电】没有后台定时器，只在打开页/切前后台/点刷新时读一次。
+                </TVText>
+                <Pressable
+                  onPress={() => {
+                    resetProcessStatsBaseline()
+                    void getProcessStats().then(setProc)
+                  }}
+                  style={[styles.smallBtn, { borderColor: palette.border }]}
+                >
+                  <TVText variant="caption" style={styles.smallBtnText}>重置 CPU 起点</TVText>
+                </Pressable>
+              </>
+            ) : (
+              <TVText variant="caption" color={palette.subtext} style={styles.note}>
+                油耗表读取失败（Android 5.1 上可能不可用），不显示估算值。
+              </TVText>
+            )}
+          </View>
+
           {/* ── 启动 ── */}
-          <TVText variant="body" style={styles.sectionTitle}>四、启动时间线</TVText>
+          <TVText variant="body" style={styles.sectionTitle}>五、启动时间线</TVText>
           <View style={[styles.box, { borderColor: palette.border }]}>
             <TVText variant="caption" color={palette.subtext} style={styles.note}>
               【口径】+XXXms = 距原生打点起点的毫秒数。

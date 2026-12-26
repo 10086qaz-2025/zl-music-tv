@@ -19,7 +19,7 @@ interface Props {
  */
 const TVHeroLyricLine = ({ active = true, hasTrack, style }: Props) => {
   const palette = useTVTheme()
-  const lines = useLrcSet()
+  const lines = useLrcSet(active && hasTrack)
   const current = useLrcPlay(active && hasTrack)
   if (!hasTrack) return null
 
