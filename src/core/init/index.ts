@@ -23,6 +23,7 @@ import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { resolveTVStartupApiSource } from '@/screens/TV/tvPreferences'
 import { LEGACY_TV_HOME_QUICK_SLOTS, DEFAULT_TV_HOME_QUICK_SLOTS } from '@/screens/TV/tvPreferences'
 import { debugLog, syncBootSplashPrefs } from '@/utils/nativeModules/utils'
+import { preloadTVHomeCache } from '@/core/tvHomeCache'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async() => {
@@ -50,6 +51,11 @@ export default async() => {
   bootLog('Font size changed.')
   const setting = await initSetting()
   bootLog('Setting inited.')
+  // 车机（v1.9.120）：预读首页缓存，和后面的 theme/i18n 初始化并行。
+  // 日志显示两个缓存 key 读盘各花 1.6~2.1 秒，等首页 effect 去读时早已错过
+  // 「缓存秒开」的时机。这里提前批量预读，首页就能直接命中内存缓存。
+  // 不 await：它只影响首页首屏数据，不应拖慢初始化。
+  preloadTVHomeCache()
   if (getCachedIsTV()) {
     syncBootSplashPrefs(
       true,

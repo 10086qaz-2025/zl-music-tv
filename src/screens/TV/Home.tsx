@@ -1066,10 +1066,21 @@ function TVHome({ componentId }: { componentId: string }) {
   useEffect(() => {
     let mounted = true
     if (!songlistSource) return
+    // 车机（v1.9.120）：网络结果是否已经落地。
+    //
+    // 【为什么必须有】车机实测日志（zlm-boot-20261230-172527）显示：
+    //   +3285ms boards request start: kw
+    //   +3309ms boards request done: 43 items   ← 网络已经回来了
+    //   +5393ms boards cache hit: 6 items       ← 缓存晚了 2 秒才到
+    // 没有这个标记时，5393ms 晚到的旧缓存会 setHotBoards(cached)，
+    // 把 3309ms 刚显示的 6 条真实榜单覆盖掉 —— 用户看到列表闪一下变旧数据。
+    //
+    // songlists 在 v1.9.116 已经加过同样的保护，这里当时漏了。
+    let freshApplied = false
     // 榜单同样先用缓存秒出
     if (songlistSource) {
       void readCachedBoards(songlistSource).then(cached => {
-        if (mounted && cached) {
+        if (mounted && cached && !freshApplied) {
           setHotBoards(cached as any)
           setHotBoardsLoading(false)
         }
@@ -1083,6 +1094,7 @@ function TVHome({ componentId }: { componentId: string }) {
       if (!mounted) return
       bootLog('boards request done: ' + list.length + ' items')
       void writeCachedBoards(songlistSource, list.slice(0, 6).map(b => ({ bangid: b.bangid, name: b.name })))
+      freshApplied = true
       setHotBoards(list.slice(0, 6))
     }).catch(() => {
       if (mounted) {

@@ -1,4 +1,4 @@
-import { getData, saveData } from '@/plugins/storage'
+import { getData, saveData, preloadDataMultiple } from '@/plugins/storage'
 import { bootLog } from '@/utils/bootLog'
 import type { ListInfoItem } from '@/store/songlist/state'
 import type { BoardMeta } from '@/core/boardCovers'
@@ -65,4 +65,27 @@ export const writeCachedBoards = async(source: string, data: Array<{ bangid: str
 }
 
 export const isCacheStale = (at: number) => Date.now() - at > MAX_AGE_MS
+
+/**
+ * 车机（v1.9.120）：启动期一次性预读首页两个缓存 key。
+ *
+ * 【为什么需要】车机实测日志（zlm-boot-20261230-172527）：
+ *   +3285ms boards request start: kw   ← 首页 effect 这时才执行
+ *   +4912ms songlists cache hit        ← 缓存读盘花了约 1.6 秒
+ *   +5393ms boards cache hit           ← 缓存读盘花了约 2.1 秒
+ *
+ * 也就是说「缓存秒开」根本没生效：缓存比网络还慢，等它回来时
+ * 网络数据已经先显示了（这也是上面能出现「旧缓存覆盖新数据」的前提）。
+ *
+ * storage.ts 里本来就有 preloadDataMultiple()（单次 multiGet 批量预读，
+ * 把值放进 preloadCache，之后 getData 命中就直接返回、不再读盘），
+ * 但全工程没有任何地方调用它 —— 等于白写的。
+ *
+ * 这里在 init 阶段 fire-and-forget 发起，与后续初始化并行，
+ * 到首页 effect 执行时（约 3.3 秒后）多半已预读完成，缓存就能立刻出。
+ */
+export const preloadTVHomeCache = () => {
+  void preloadDataMultiple([SONGLIST_KEY, BOARDS_KEY])
+}
+
 export type { BoardMeta }
